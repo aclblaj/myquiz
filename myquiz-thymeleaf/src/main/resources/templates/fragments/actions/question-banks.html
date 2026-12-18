@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Question Bank Actions (shared across list/details/extended/statistics) -->
+<th:block th:fragment="question-bank-actions(questionBank, page, pageSize, selectedCourseId, currentView)">
+<a th:href="@{/questions(page=1, pageSize=${pageSize != null ? pageSize : 10}, courseId=${selectedCourseId != null ? selectedCourseId : questionBank.courseId}, questionBankId=${questionBank.id})}"
+       class="btn btn-questions" title="Manage Questions">📚 Questions</a>
+<th:block th:if="${menuPermissions == null or menuPermissions['canModifyQuiz']}"><a th:href="@{/question-banks/edit/{id}(id=${questionBank.id},courseId=${selectedCourseId},page=${page},pageSize=${pageSize})}" class="btn btn-edit" title="Edit Question Bank">✏️ Edit</a></th:block>
+<details class="ui-actions-menu"><summary class="ui-actions-trigger"><span aria-hidden="true">⚙️</span> Bank actions <span class="ui-actions-caret" aria-hidden="true">▾</span></summary><div class="ui-actions-body">
+<a th:if="${currentView != 'extended'}" th:href="@{/question-banks/{id}/extended(id=${questionBank.id}, page=${page}, pageSize=${pageSize}, courseId=${selectedCourseId})}"
+       class="btn btn-new" title="Details View">📋 Details</a>
+<a th:if="${currentView != 'statistics'}" th:href="@{/question-banks/{id}/statistics(id=${questionBank.id},courseId=${selectedCourseId},page=${page},pageSize=${pageSize})}"
+       class="btn btn-info" title="Question Bank Statistics">📈 Statistics</a>
+<a th:if="${menuPermissions == null or menuPermissions['canExportXml']}" th:href="@{'/question-banks/' + ${questionBank.id} + '/export-mc'}" class="btn btn-new" target="_blank" rel="noopener noreferrer" title="Export MC to CSV">MC Export CSV</a>
+<a th:if="${menuPermissions == null or menuPermissions['canExportXml']}" th:href="@{'/question-banks/' + ${questionBank.id} + '/export-tf'}" class="btn btn-new" target="_blank" rel="noopener noreferrer" title="Export TF to CSV">TF Export CSV</a>
+<a th:if="${menuPermissions == null or menuPermissions['canExportXml']}" th:href="@{'/question-banks/' + ${questionBank.id} + '/export-xml'}" class="btn btn-export-xml" target="_blank" rel="noopener noreferrer" title="Export as XML">Export XML</a>
+<a th:href="@{/authors(courseId=${selectedCourseId != null ? selectedCourseId : questionBank.courseId}, questionBankId=${questionBank.id}, page=1, pageSize=${pageSize != null ? pageSize : 10})}"
+       class="btn btn-authors" title="View Authors">👥 Authors</a>
+<details class="ui-confirm ui-action-divider" th:if="${menuPermissions == null or menuPermissions['canModifyQuiz']}"><summary>Delete question bank</summary><p>Delete this question bank and all associated questions? This cannot be undone. Close this section to cancel.</p><form method="post" th:action="@{/question-banks/{id}/delete(id=${questionBank.id},page=${page},pageSize=${pageSize},courseId=${selectedCourseId})}"><button type="submit" class="btn btn-delete">Confirm delete</button></form></details>
+</div></details></th:block>
+</body>
+</html>

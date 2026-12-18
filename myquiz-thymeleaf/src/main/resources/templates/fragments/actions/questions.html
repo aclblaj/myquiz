@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Question Actions (shared across list/view/duplicates) -->
+<th:block th:fragment="question-actions(question, page, pageSize, selectedCourseId, selectedAuthorId, selectedQuestionBankId, selectedType, currentView)">
+ <th:block th:if="${question != null and question.id != null}">
+  <a th:if="${currentView != 'view'}" th:href="@{/questions/{id}(id=${question.id},courseId=${selectedCourseId},questionBankId=${selectedQuestionBankId},authorId=${selectedAuthorId},type=${selectedType},page=${page},pageSize=${pageSize})}" class="btn btn-outline">View</a>
+  <a th:if="${menuPermissions == null or menuPermissions['canModifyQuestion']}" th:href="@{/questions/{id}/edit(id=${question.id},courseId=${selectedCourseId},questionBankId=${selectedQuestionBankId},authorId=${selectedAuthorId},type=${selectedType},page=${page},pageSize=${pageSize})}" class="btn btn-edit">Edit</a>
+  <details class="ui-actions-menu"><summary class="ui-actions-trigger"><span aria-hidden="true">⚙️</span> Question actions <span class="ui-actions-caret" aria-hidden="true">▾</span></summary><div class="ui-actions-body">
+   <a th:if="${currentView != 'duplicates'}" th:href="@{/questions/{id}/duplicates(id=${question.id},courseId=${selectedCourseId},questionBankId=${selectedQuestionBankId},authorId=${selectedAuthorId},type=${selectedType},page=${page},pageSize=${pageSize})}" class="btn btn-outline">Duplicates</a>
+   <a th:if="${menuPermissions == null or menuPermissions['canUseAiTools']}" th:href="@{/questions/{id}/correction(id=${question.id},courseId=${selectedCourseId},questionBankId=${selectedQuestionBankId},authorId=${selectedAuthorId},type=${selectedType},page=${page},pageSize=${pageSize})}" class="btn btn-outline">AI correction</a>
+   <details class="ui-confirm ui-action-divider" th:if="${menuPermissions == null or menuPermissions['canModifyQuestion']}"><summary>Delete question</summary><p>Delete this question permanently? This cannot be undone. Close this section to cancel.</p>
+    <form method="post" th:action="@{/questions/{id}(id=${question.id})}"><input type="hidden" name="_method" value="DELETE"><input type="hidden" name="contextCourseId" th:value="${selectedCourseId}"><input type="hidden" name="contextAuthorId" th:value="${selectedAuthorId}"><input type="hidden" name="contextQuestionBankId" th:value="${selectedQuestionBankId}"><input type="hidden" name="contextType" th:value="${selectedType}"><input type="hidden" name="page" th:value="${page}"><input type="hidden" name="pageSize" th:value="${pageSize}"><button type="submit" class="btn btn-delete">Confirm delete</button></form>
+   </details>
+  </div></details>
+ </th:block>
+</th:block>
+</body>
+</html>

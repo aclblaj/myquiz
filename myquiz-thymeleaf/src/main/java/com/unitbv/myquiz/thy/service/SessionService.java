@@ -43,6 +43,10 @@ public class SessionService {
 
     @Value("${jwt.secret}")
     private String jwtSecret;
+    @Value("${jwt.issuer}")
+    private String jwtIssuer;
+    @Value("${jwt.audience}")
+    private String jwtAudience;
 
     /**
      * Retrieves the current HTTP session from the request context.
@@ -77,10 +81,10 @@ public class SessionService {
      */
     public boolean containsValidVars() {
         HttpSession currentSession = getCurrentSession(false);
-        boolean isValid = currentSession != null &&
-               getLoggedInUser() != null &&
-               getJwtToken() != null &&
-               !getJwtToken().isBlank();
+            Object loggedInUser = getLoggedInUser();
+            String token = getJwtToken();
+            boolean isValid = currentSession != null && loggedInUser != null
+                    && token != null && !token.isBlank() && isJwtValid(token);
 
         if (!isValid) {
             log.atWarn().setMessage("Session validation failed - session exists: {}, user exists: {}, token valid: {}")
@@ -276,8 +280,7 @@ public class SessionService {
         try {
             String token = getJwtToken();
             if (token == null || token.isBlank()) return new HashSet<>();
-            SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-            Claims claims = Jwts.parser().verifyWith(key).build()
+            Claims claims = jwtParser()
                     .parseSignedClaims(token).getPayload();
             List<String> perms = claims.get("permissions", List.class);
             return perms != null ? new HashSet<>(perms) : new HashSet<>();
@@ -296,8 +299,7 @@ public class SessionService {
         try {
             String token = getJwtToken();
             if (token == null || token.isBlank()) return new HashSet<>();
-            SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-            Claims claims = Jwts.parser().verifyWith(key).build()
+            Claims claims = jwtParser()
                     .parseSignedClaims(token).getPayload();
             List<String> roles = claims.get("roles", List.class);
             return roles != null ? new HashSet<>(roles) : new HashSet<>();
@@ -334,6 +336,23 @@ public class SessionService {
      */
     public boolean hasAdminRole() {
         return hasRole("ADMIN") || hasRole("ADMINISTRATOR");
+    }
+
+    private boolean isJwtValid(String token) {
+        try {
+            Claims claims = jwtParser().parseSignedClaims(token).getPayload();
+            return claims.getSubject() != null && claims.getExpiration() != null
+                    && claims.getExpiration().after(new java.util.Date());
+        } catch (Exception e) {
+            log.debug("Stored JWT is invalid or expired ({})", e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private io.jsonwebtoken.JwtParser jwtParser() {
+        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
+        return Jwts.parser().verifyWith(key).requireIssuer(jwtIssuer)
+                .requireAudience(jwtAudience).build();
     }
 
 }

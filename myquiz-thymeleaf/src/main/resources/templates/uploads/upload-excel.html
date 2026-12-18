@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upload Excel Questions - MyQuiz</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 ui-content">
+    <div class="list-page-header">
+        <div><h1 class="list-page-title">📊 Upload Excel Questions</h1><p class="ui-description">Import questions from a supported Excel template.</p></div>
+        <a th:href="@{/}" class="btn btn-cancel">↩️ Back Home</a>
+    </div>
+
+    <div th:if="${message}" class="list-success-message mt-3" th:text="${message}"></div>
+    <div th:if="${errorMessage}" class="list-error-message mt-3" th:text="${errorMessage}"></div>
+
+    <div class="form-container mt-3">
+        <h2>📊 Excel File Upload</h2>
+        <form method="POST" enctype="multipart/form-data" th:action="@{/uploads/excel-file}">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="file" class="form-label">Select Excel File:</label>
+                    <input type="file" name="file" id="file" accept=".xlsx" required class="form-input" />
+                </div>
+                <div class="form-group">
+                    <label for="username" class="form-label">Username:</label>
+                    <input type="text" id="username" name="username" th:value="${loggedInUser != null ? loggedInUser : ''}" placeholder="Enter your username" required class="form-input"/>
+                </div>
+                <div class="form-grid-2col">
+                    <div class="form-group">
+                        <label for="courseId" class="form-label">Course:</label>
+                        <select id="courseId" name="courseId" required class="form-select">
+                            <option value="" disabled selected>Select a course</option>
+                            <option th:each="course : ${courses}" th:value="${course.id}" th:text="${course.course != null ? course.course : (course.name != null ? course.name : course.id)}"></option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="name" class="form-label">Question Bank Short Name:</label>
+                        <input type="text" id="name" name="name" placeholder="Q1" required class="form-input"/>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="template" class="form-label">Template:</label>
+                    <select id="template" name="template" required class="form-select">
+                        <option th:each="template : ${templates}" th:value="${template}" th:text="${template}"></option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions mt-3">
+                <button type="submit" th:if="${menuPermissions == null or menuPermissions['canUploadFiles']}" class="btn btn-primary">📊 Upload File</button>
+                <a th:href="@{/}" class="btn btn-cancel">✖️ Cancel</a>
+            </div>
+        </form>
+    </div>
+</main>
+
+</body>
+</html>

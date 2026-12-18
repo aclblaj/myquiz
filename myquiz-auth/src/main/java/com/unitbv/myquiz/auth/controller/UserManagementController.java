@@ -1,12 +1,15 @@
 package com.unitbv.myquiz.auth.controller;
 
 import com.unitbv.myquiz.auth.dto.AdminUserDto;
+import com.unitbv.myquiz.auth.exception.DependencyUnavailableException;
+import com.unitbv.myquiz.auth.exception.RemoteErrorMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.OffsetDateTime;
@@ -26,7 +29,7 @@ public class UserManagementController {
     private final String iamUrl;
 
     public UserManagementController(RestTemplate restTemplate,
-                                   @Value("${MYQUIZ_IAM_URL}") String iamUrl) {
+                                   @Value("${myquiz.iam.url}") String iamUrl) {
         this.restTemplate = restTemplate;
         this.iamUrl = iamUrl;
     }
@@ -64,10 +67,10 @@ public class UserManagementController {
                 }
                 return ResponseEntity.ok(users);
             }
-            return ResponseEntity.ok(new ArrayList<>());
-        } catch (Exception e) {
+            throw new DependencyUnavailableException("IAM users response was empty", null);
+        } catch (RestClientException e) {
             logger.error("Error fetching users: {}", e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM users lookup", e);
         }
     }
 
@@ -99,10 +102,10 @@ public class UserManagementController {
 
                 return ResponseEntity.ok(dto);
             }
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
+            throw new DependencyUnavailableException("IAM user response was empty", null);
+        } catch (RestClientException e) {
             logger.error("Error fetching user {}: {}", id, e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM user lookup", e);
         }
     }
 
@@ -115,9 +118,9 @@ public class UserManagementController {
             String url = iamUrl + "/users/" + id + (enabled ? "/enable" : "/disable");
             restTemplate.put(url, null);
             return ResponseEntity.ok().build();
-        } catch (Exception e) {
+        } catch (RestClientException e) {
             logger.error("Error updating user {} enabled status: {}", id, e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM user status update", e);
         }
     }
 
@@ -129,9 +132,9 @@ public class UserManagementController {
         try {
             restTemplate.postForEntity(iamUrl + "/users/" + userId + "/roles/" + roleId, null, Object.class);
             return ResponseEntity.ok().build();
-        } catch (Exception e) {
+        } catch (RestClientException e) {
             logger.error("Error assigning role {} to user {}: {}", roleId, userId, e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM user role assignment", e);
         }
     }
 
@@ -143,9 +146,9 @@ public class UserManagementController {
         try {
             restTemplate.delete(iamUrl + "/users/" + userId + "/roles/" + roleId);
             return ResponseEntity.ok().build();
-        } catch (Exception e) {
+        } catch (RestClientException e) {
             logger.error("Error removing role {} from user {}: {}", roleId, userId, e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM user role removal", e);
         }
     }
 
@@ -157,9 +160,9 @@ public class UserManagementController {
         try {
             restTemplate.delete(iamUrl + "/users/" + id);
             return ResponseEntity.ok().build();
-        } catch (Exception e) {
+        } catch (RestClientException e) {
             logger.error("Error deleting user {}: {}", id, e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM user deletion", e);
         }
     }
 
@@ -179,17 +182,16 @@ public class UserManagementController {
                 }
                 return roleNames;
             }
-        } catch (Exception e) {
+            throw new DependencyUnavailableException("IAM user roles response was empty", null);
+        } catch (RestClientException e) {
             logger.error("Error fetching roles for user {}: {}", userId, e.getMessage());
+            throw RemoteErrorMapper.map("IAM user roles lookup", e);
         }
-        return new HashSet<>();
     }
 
     private Long getLongValue(Object value) {
-        if (value instanceof Integer) {
-            return ((Integer) value).longValue();
-        } else if (value instanceof Long) {
-            return (Long) value;
+        if (value instanceof Number number) {
+            return number.longValue();
         }
         return null;
     }

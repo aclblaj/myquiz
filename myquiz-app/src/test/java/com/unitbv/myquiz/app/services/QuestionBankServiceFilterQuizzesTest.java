@@ -1,11 +1,18 @@
 package com.unitbv.myquiz.app.services;
 
+import com.unitbv.myquiz.app.services.course.CourseService;
+import com.unitbv.myquiz.app.services.duplicate.QuestionDuplicationService;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankService;
+
 import com.unitbv.myquiz.api.dto.QuestionBankFilterRequestDto;
 import com.unitbv.myquiz.api.dto.QuestionBankFilterResponseDto;
 import com.unitbv.myquiz.api.types.StudyYear;
 import com.unitbv.myquiz.app.entities.Course;
 import com.unitbv.myquiz.app.entities.QuestionBank;
+import com.unitbv.myquiz.app.exception.ApiException;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
 import com.unitbv.myquiz.app.mapper.QuestionDuplicateMapper;
+import com.unitbv.myquiz.app.mapper.AuthorMapper;
 import com.unitbv.myquiz.app.mapper.QuestionMapper;
 import com.unitbv.myquiz.app.repositories.AuthorRepository;
 import com.unitbv.myquiz.app.repositories.QuestionBankAuthorRepository;
@@ -28,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -61,13 +69,25 @@ class QuestionBankServiceFilterQuizzesTest {
     void setUp() {
         questionBankService = new QuestionBankService(
                 questionBankRepository, questionBankAuthorRepository, questionRepository, questionErrorRepository, questionDuplicateRepository, authorRepository, courseService,
-                                                      questionMapper, questionDuplicateMapper
+                mock(AuthorMapper.class), questionMapper, questionDuplicateMapper
         );
     }
 
     @Test
-    void filterQuestionBanks_nullInput_throwsIllegalArgumentException() {
-        assertThrows(IllegalArgumentException.class, () -> questionBankService.filterQuestionBanks(null));
+    void filterQuestionBanks_nullInput_throwsInvalidArgument() {
+        ApiException exception = assertThrows(ApiException.class, () -> questionBankService.filterQuestionBanks(null));
+        assertEquals(ApiErrorCode.INVALID_ARGUMENT, exception.getErrorCode());
+    }
+
+    @Test
+    void getQuestionBanksByCourseId_missingCourse_throwsCourseNotFound() {
+        when(courseService.getCourseName(404L)).thenReturn(null);
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> questionBankService.getQuestionBanksByCourseId(404L));
+
+        assertEquals(ApiErrorCode.COURSE_NOT_FOUND, exception.getErrorCode());
+        verify(questionBankRepository, never()).findAll(any(Specification.class));
     }
 
     @Test

@@ -96,13 +96,13 @@ public class QuestionBankDto {
         return dtos;
     }
 
-    /** Derives lightweight {@link AuthorInfo} items from the embedded {@code authors} list. */
-    public List<AuthorInfo> getAuthorInfos() {
-        List<AuthorInfo> authorInfos = new ArrayList<>();
+    /** Derives lightweight {@link AuthorSummaryDto} items from the embedded {@code authors} list. */
+    public List<AuthorSummaryDto> getAuthorInfos() {
+        List<AuthorSummaryDto> authorInfos = new ArrayList<>();
         if (authors != null) {
             for (AuthorDto authorDto : authors) {
                 if (authorDto != null) {
-                    authorInfos.add(new AuthorInfo(authorDto.getId(), authorDto.getName(), authorDto.getInitials()));
+                    authorInfos.add(new AuthorSummaryDto(authorDto.getId(), authorDto.getName(), authorDto.getInitials()));
                 }
             }
         }

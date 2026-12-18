@@ -9,13 +9,15 @@
 
 <!-- Authentication Menu for Index Page -->
 <div th:fragment="authmenu" class="auth-menu">
-    <div sec:authorize="isAuthenticated()" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
-        <p>Welcome, <span sec:authentication="name"></span>!</p>
-        <a href="/logout" class="btn btn-logout">Logout</a>
+    <div th:if="${loggedInUser != null}">
+        <p>Welcome, <strong th:text="${loggedInUser}">User</strong>!</p>
+        <form th:action="@{/auth/logout}" method="post" class="logout-form">
+            <button type="submit" class="btn btn-logout">Logout</button>
+        </form>
     </div>
-    <div sec:authorize="isAnonymous()" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
-        <a href="/login" class="btn btn-login">Login</a>
-        <a href="/register" class="btn btn-register">Register</a>
+    <div th:if="${loggedInUser == null}">
+        <a th:href="@{/auth/login}" class="btn btn-login">Login</a>
+        <a th:href="@{/auth/register}" class="btn btn-register">Register</a>
     </div>
 </div>
 

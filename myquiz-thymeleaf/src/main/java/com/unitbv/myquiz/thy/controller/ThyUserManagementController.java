@@ -4,12 +4,13 @@ import com.unitbv.myquiz.api.settings.ControllerSettings;
 import com.unitbv.myquiz.api.util.PaginationParams;
 import com.unitbv.myquiz.api.util.PaginationResult;
 import com.unitbv.myquiz.api.util.PaginationSupport;
+import com.unitbv.myquiz.thy.exception.ApiErrorTranslator;
 import com.unitbv.myquiz.thy.pagination.PaginationView;
+import com.unitbv.myquiz.thy.service.AdminApiClient;
 import com.unitbv.myquiz.thy.service.SessionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
@@ -21,7 +22,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.Collection;
@@ -39,27 +39,20 @@ public class ThyUserManagementController {
 
     private static final Logger logger = LoggerFactory.getLogger(ThyUserManagementController.class);
 
-    private final RestTemplate restTemplate;
+    private final AdminApiClient adminApiClient;
     private final SessionService sessionService;
-
-    @Value("${AUTH_API_URL}")
-    private String authApiUrl;
+    private final ApiErrorTranslator errorTranslator;
 
     @Autowired
-    public ThyUserManagementController(RestTemplate restTemplate, SessionService sessionService) {
-        this.restTemplate = restTemplate;
+    public ThyUserManagementController(AdminApiClient adminApiClient, SessionService sessionService,
+                                       ApiErrorTranslator errorTranslator) {
+        this.adminApiClient = adminApiClient;
         this.sessionService = sessionService;
-    }
-
-    /**
-     * Get admin API base URL by replacing /api/auth with /api/admin
-     */
-    private String getAdminApiUrl() {
-        return authApiUrl.replace("/api/auth", "/api/admin");
+        this.errorTranslator = errorTranslator;
     }
 
     private String buildAdminUserUrl(Long userId) {
-        return getAdminApiUrl() + ControllerSettings.API_ADMIN_USERS + "/" + userId;
+        return ControllerSettings.API_ADMIN_USERS + "/" + userId;
     }
 
     /**
@@ -80,6 +73,7 @@ public class ThyUserManagementController {
     }
 
     private String buildUsersRedirectWithError(String errorMessage) {
+        if (errorMessage == null) return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
         return UriComponentsBuilder.fromPath(ControllerSettings.PATH_ADMIN_USERS)
                 .queryParam(ControllerSettings.ATTR_ERROR, errorMessage)
                 .build()
@@ -88,6 +82,7 @@ public class ThyUserManagementController {
     }
 
     private String buildUserEditRedirect(Long userId, String errorMessage) {
+        if (errorMessage == null) return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
         UriComponentsBuilder builder = UriComponentsBuilder
                 .fromPath(ControllerSettings.PATH_ADMIN_USERS + "/" + userId + "/edit");
         if (errorMessage != null && !errorMessage.isBlank()) {
@@ -109,8 +104,8 @@ public class ThyUserManagementController {
         PaginationParams pagination = PaginationSupport.normalize(page, pageSize);
         try {
             HttpEntity<Void> request = sessionService.createAuthorizedRequest();
-            ResponseEntity<List<Map<String, Object>>> response = restTemplate.exchange(
-                getAdminApiUrl() + ControllerSettings.API_ADMIN_USERS,
+            ResponseEntity<List<Map<String, Object>>> response = adminApiClient.exchange(
+                ControllerSettings.API_ADMIN_USERS,
                 HttpMethod.GET,
                 request,
                 new ParameterizedTypeReference<>() {}
@@ -129,8 +124,9 @@ public class ThyUserManagementController {
             model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, sessionService.getLoggedInUser());
             return ControllerSettings.VIEW_ADMIN_USER_LIST;
         } catch (Exception e) {
-            logger.error("Error fetching users: {}", e.getMessage());
-            model.addAttribute(ControllerSettings.ATTR_ERROR, ControllerSettings.MSG_FAILED_LOAD_USERS);
+            String errorMessage = safeErrorMessage(e, ControllerSettings.MSG_FAILED_LOAD_USERS);
+            if (errorMessage == null) return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            model.addAttribute(ControllerSettings.ATTR_ERROR, errorMessage);
             model.addAttribute(ControllerSettings.ATTR_USERS, List.of());
             model.addAttribute(ControllerSettings.ATTR_CURRENT_PAGE, pagination.page());
             model.addAttribute(ControllerSettings.ATTR_PAGE_SIZE, pagination.pageSize());
@@ -147,7 +143,7 @@ public class ThyUserManagementController {
      * Show user edit form
      */
     @GetMapping("/{id}/edit")
-    public String editUserForm(@PathVariable Long id, Model model) {
+    public String editUserForm(@PathVariable(ControllerSettings.PATH_ID) Long id, Model model) {
         String denied = requireManageUsersPermission();
         if (denied != null) return denied;
         logger.info("Loading edit form for user {}", id);
@@ -155,7 +151,7 @@ public class ThyUserManagementController {
             HttpEntity<Void> request = sessionService.createAuthorizedRequest();
 
             // Fetch user details
-            ResponseEntity<Map<String, Object>> userResponse = restTemplate.exchange(
+            ResponseEntity<Map<String, Object>> userResponse = adminApiClient.exchange(
                 buildAdminUserUrl(id),
                 HttpMethod.GET,
                 request,
@@ -163,8 +159,8 @@ public class ThyUserManagementController {
             );
 
             // Fetch all roles
-            ResponseEntity<List<Map<String, Object>>> rolesResponse = restTemplate.exchange(
-                getAdminApiUrl() + ControllerSettings.API_ADMIN_ROLES,
+            ResponseEntity<List<Map<String, Object>>> rolesResponse = adminApiClient.exchange(
+                ControllerSettings.API_ADMIN_ROLES,
                 HttpMethod.GET,
                 request,
                 new ParameterizedTypeReference<>() {}
@@ -186,8 +182,7 @@ public class ThyUserManagementController {
 
             return ControllerSettings.VIEW_ADMIN_USER_EDIT;
         } catch (Exception e) {
-            logger.error("Error loading user edit form: {}", e.getMessage());
-            return buildUsersRedirectWithError(ControllerSettings.MSG_FAILED_LOAD_USER);
+            return buildUsersRedirectWithError(safeErrorMessage(e, ControllerSettings.MSG_FAILED_LOAD_USER));
         }
     }
 
@@ -195,26 +190,17 @@ public class ThyUserManagementController {
      * Update user enabled status
      */
     @PostMapping("/{id}/enabled")
-    public String updateUserEnabled(@PathVariable Long id, @RequestParam Boolean enabled) {
+    public String updateUserEnabled(@PathVariable(ControllerSettings.PATH_ID) Long id, @RequestParam(ControllerSettings.PARAM_ENABLED) Boolean enabled) {
         String denied = requireManageUsersPermission();
         if (denied != null) return denied;
         logger.info("Updating user {} enabled status to {}", id, enabled);
         try {
             HttpEntity<Void> request = sessionService.createAuthorizedRequest();
-            String endpoint = UriComponentsBuilder
-                    .fromUriString(buildAdminUserUrl(id) + ControllerSettings.API_ADMIN_ENABLED_SUFFIX)
-                    .queryParam("enabled", enabled)
-                    .toUriString();
-            restTemplate.exchange(
-                endpoint,
-                HttpMethod.PUT,
-                request,
-                Void.class
-            );
+            adminApiClient.exchange(buildAdminUserUrl(id) + ControllerSettings.API_ADMIN_ENABLED_SUFFIX,
+                    Map.of("enabled", enabled), HttpMethod.PUT, request, Void.class);
             return ControllerSettings.REDIRECT_ADMIN_USERS;
         } catch (Exception e) {
-            logger.error("Error updating user enabled status: {}", e.getMessage());
-            return buildUsersRedirectWithError(ControllerSettings.MSG_FAILED_UPDATE_USER);
+            return buildUsersRedirectWithError(safeErrorMessage(e, ControllerSettings.MSG_FAILED_UPDATE_USER));
         }
     }
 
@@ -222,13 +208,13 @@ public class ThyUserManagementController {
      * Assign role to user
      */
     @PostMapping("/{userId}/roles/assign")
-    public String assignRole(@PathVariable Long userId, @RequestParam Long roleId) {
+    public String assignRole(@PathVariable(ControllerSettings.PATH_USER_ID) Long userId, @RequestParam(ControllerSettings.PARAM_ROLE_ID) Long roleId) {
         String denied = requireManageUsersPermission();
         if (denied != null) return denied;
         logger.info("Assigning role {} to user {}", roleId, userId);
         try {
             HttpEntity<Void> request = sessionService.createAuthorizedRequest();
-            restTemplate.exchange(
+            adminApiClient.exchange(
                 buildAdminUserUrl(userId) + "/roles/" + roleId,
                 HttpMethod.POST,
                 request,
@@ -236,8 +222,7 @@ public class ThyUserManagementController {
             );
             return buildUserEditRedirect(userId, null);
         } catch (Exception e) {
-            logger.error("Error assigning role: {}", e.getMessage());
-            return buildUserEditRedirect(userId, ControllerSettings.MSG_FAILED_ASSIGN_ROLE);
+            return buildUserEditRedirect(userId, safeErrorMessage(e, ControllerSettings.MSG_FAILED_ASSIGN_ROLE));
         }
     }
 
@@ -245,13 +230,13 @@ public class ThyUserManagementController {
      * Remove role from user
      */
     @PostMapping("/{userId}/roles/{roleId}/remove")
-    public String removeRole(@PathVariable Long userId, @PathVariable Long roleId) {
+    public String removeRole(@PathVariable(ControllerSettings.PATH_USER_ID) Long userId, @PathVariable(ControllerSettings.PATH_ROLE_ID) Long roleId) {
         String denied = requireManageUsersPermission();
         if (denied != null) return denied;
         logger.info("Removing role {} from user {}", roleId, userId);
         try {
             HttpEntity<Void> request = sessionService.createAuthorizedRequest();
-            restTemplate.exchange(
+            adminApiClient.exchange(
                 buildAdminUserUrl(userId) + "/roles/" + roleId,
                 HttpMethod.DELETE,
                 request,
@@ -259,8 +244,7 @@ public class ThyUserManagementController {
             );
             return buildUserEditRedirect(userId, null);
         } catch (Exception e) {
-            logger.error("Error removing role: {}", e.getMessage());
-            return buildUserEditRedirect(userId, ControllerSettings.MSG_FAILED_REMOVE_ROLE);
+            return buildUserEditRedirect(userId, safeErrorMessage(e, ControllerSettings.MSG_FAILED_REMOVE_ROLE));
         }
     }
 
@@ -268,13 +252,13 @@ public class ThyUserManagementController {
      * Delete user
      */
     @PostMapping("/{id}/delete")
-    public String deleteUser(@PathVariable Long id) {
+    public String deleteUser(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         String denied = requireManageUsersPermission();
         if (denied != null) return denied;
         logger.info("Deleting user {}", id);
         try {
             HttpEntity<Void> request = sessionService.createAuthorizedRequest();
-            restTemplate.exchange(
+            adminApiClient.exchange(
                 buildAdminUserUrl(id),
                 HttpMethod.DELETE,
                 request,
@@ -282,9 +266,18 @@ public class ThyUserManagementController {
             );
             return ControllerSettings.REDIRECT_ADMIN_USERS;
         } catch (Exception e) {
-            logger.error("Error deleting user: {}", e.getMessage());
-            return buildUsersRedirectWithError(ControllerSettings.MSG_FAILED_DELETE_USER);
+            return buildUsersRedirectWithError(safeErrorMessage(e, ControllerSettings.MSG_FAILED_DELETE_USER));
         }
+    }
+
+    private String safeErrorMessage(Throwable failure, String fallbackMessage) {
+        ApiErrorTranslator.UiError error = errorTranslator.translate(failure, fallbackMessage);
+        logger.error("User management request failed; code={}", error.code(), failure);
+        if (error.code() == com.unitbv.myquiz.error.contract.ApiErrorCode.AUTHENTICATION_REQUIRED) {
+            sessionService.invalidateCurrentSession();
+            return null;
+        }
+        return error.message();
     }
 }
 

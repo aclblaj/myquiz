@@ -2,6 +2,7 @@ package com.unitbv.myquiz.iam.controller;
 
 import com.unitbv.myquiz.iam.entity.Permission;
 import com.unitbv.myquiz.iam.entity.Role;
+import com.unitbv.myquiz.iam.exceptions.InvalidRequestException;
 import com.unitbv.myquiz.iam.service.RoleService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -40,7 +41,7 @@ public class RoleController {
     public ResponseEntity<Role> getRoleById(@PathVariable Long id) {
         return roleService.getRoleById(id)
             .map(ResponseEntity::ok)
-            .orElse(ResponseEntity.notFound().build());
+            .orElseThrow(() -> new com.unitbv.myquiz.iam.exception.ResourceNotFoundException("Role not found"));
     }
 
     /**
@@ -50,12 +51,9 @@ public class RoleController {
      */
     @PostMapping
     public ResponseEntity<Role> createRole(@RequestBody Role role) {
-        try {
-            Role created = roleService.createRole(role.getName(), role.getDescription());
-            return ResponseEntity.status(201).body(created);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().build();
-        }
+        requireRolePayload(role);
+        Role created = roleService.createRole(role.getName(), role.getDescription());
+        return ResponseEntity.status(201).body(created);
     }
 
     /**
@@ -66,12 +64,9 @@ public class RoleController {
      */
     @PutMapping("/{id}")
     public ResponseEntity<Role> updateRole(@PathVariable Long id, @RequestBody Role role) {
-        try {
-            Role updated = roleService.updateRole(id, role.getName(), role.getDescription());
-            return ResponseEntity.ok(updated);
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        requireRolePayload(role);
+        Role updated = roleService.updateRole(id, role.getName(), role.getDescription());
+        return ResponseEntity.ok(updated);
     }
 
     /**
@@ -81,12 +76,8 @@ public class RoleController {
      */
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteRole(@PathVariable Long id) {
-        try {
-            roleService.deleteRole(id);
-            return ResponseEntity.noContent().build();
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        roleService.deleteRole(id);
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -96,11 +87,7 @@ public class RoleController {
      */
     @GetMapping("/{id}/permissions")
     public ResponseEntity<Set<Permission>> getRolePermissions(@PathVariable Long id) {
-        try {
-            return ResponseEntity.ok(roleService.getRolePermissions(id));
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(roleService.getRolePermissions(id));
     }
 
     /**
@@ -111,11 +98,7 @@ public class RoleController {
      */
     @PostMapping("/{roleId}/permissions/{permissionId}")
     public ResponseEntity<Role> addPermission(@PathVariable Long roleId, @PathVariable Long permissionId) {
-        try {
-            return ResponseEntity.ok(roleService.addPermissionToRole(roleId, permissionId));
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(roleService.addPermissionToRole(roleId, permissionId));
     }
 
     /**
@@ -126,10 +109,12 @@ public class RoleController {
      */
     @DeleteMapping("/{roleId}/permissions/{permissionId}")
     public ResponseEntity<Role> removePermission(@PathVariable Long roleId, @PathVariable Long permissionId) {
-        try {
-            return ResponseEntity.ok(roleService.removePermissionFromRole(roleId, permissionId));
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(roleService.removePermissionFromRole(roleId, permissionId));
+    }
+
+    private void requireRolePayload(Role role) {
+        if (role == null) {
+            throw new InvalidRequestException("Role payload is required");
         }
     }
 }

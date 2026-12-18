@@ -25,6 +25,8 @@ class PaginationViewTest {
         assertTrue(pagination.firstUrl().contains("courseId=7"));
         assertTrue(pagination.firstUrl().contains("author=Ana%20Pop"));
         assertTrue(pagination.lastUrl().contains("page=3"));
+        assertEquals(41, pagination.firstElement());
+        assertEquals(42, pagination.lastElement());
     }
 
     @Test
@@ -36,5 +38,18 @@ class PaginationViewTest {
         assertFalse(pagination.hasPages());
         assertFalse(pagination.hasPrevious());
         assertFalse(pagination.hasNext());
+        assertEquals(0, pagination.firstElement());
+        assertEquals(0, pagination.lastElement());
+    }
+
+    @Test
+    void independentSectionPaginationPreservesOtherSectionPages() {
+        var pagination = PaginationView.of("/questions", "tfPage", "pageSize", 2, 10, 4, 35,
+                Map.of("mcPage", 3, "courseId", 7));
+        assertEquals(11, pagination.firstElement());
+        assertEquals(20, pagination.lastElement());
+        assertTrue(pagination.nextUrl().contains("tfPage=3"));
+        assertTrue(pagination.nextUrl().contains("mcPage=3"));
+        assertTrue(pagination.nextUrl().contains("courseId=7"));
     }
 }

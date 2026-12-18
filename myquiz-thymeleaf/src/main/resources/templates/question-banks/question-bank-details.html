@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Question Bank Details</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <div class="list-page-header">
+        <div><h1 class="list-page-title" th:text="${questionBank != null and questionBank.name != null} ? '📖 Question Bank Details: ' + ${questionBank.name} : '📖 Question Bank Details'">Question Bank Details</h1><p class="ui-description">Question bank information and related records.</p></div>
+        <a th:href="${backToQuestionBankUrl != null ? backToQuestionBankUrl : '/question-banks'}" class="btn btn-outline">↩️ Back to Question Banks</a>
+    </div>
+
+    <div th:if="${errorMsg != null or errorMessage != null}" class="list-error-message mt-3" th:text="${errorMsg != null ? errorMsg : errorMessage}"></div>
+    <div th:if="${message != null}" class="list-success-message mt-3" th:text="${message}"></div>
+
+    <div th:if="${questionBank != null}" class="form-container mt-3">
+        <h2>Question Bank Information</h2>
+        <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="detail-table">
+            <tr><th scope="row">Question Bank ID</th><td th:text="${questionBank.id != null ? questionBank.id : '-'}">N/A</td></tr>
+            <tr><th scope="row">Question Bank Name</th><td th:text="${questionBank.name != null ? questionBank.name : '-'}">N/A</td></tr>
+            <tr><th scope="row">Course</th><td th:text="${questionBank.course != null ? questionBank.course : '-'}">N/A</td></tr>
+            <tr><th scope="row">Study Year</th><td th:text="${questionBank.studyYear != null ? questionBank.studyYear.value : '-'}">N/A</td></tr>
+            <tr><th scope="row">Source File</th><td th:text="${questionBank.sourceFile != null ? questionBank.sourceFile : '-'}">N/A</td></tr>
+            <tr><th scope="row">Multiple Choice Questions</th><td th:text="${questionBank.questionsMultichoice != null ? #lists.size(questionBank.questionsMultichoice) : 0}">0</td></tr>
+            <tr><th scope="row">True/False Questions</th><td th:text="${questionBank.questionsTruefalse != null ? #lists.size(questionBank.questionsTruefalse) : 0}">0</td></tr>
+            <tr><th scope="row">Total Questions</th><td th:text="${(questionBank.questionsMultichoice != null ? #lists.size(questionBank.questionsMultichoice) : 0) + (questionBank.questionsTruefalse != null ? #lists.size(questionBank.questionsTruefalse) : 0)}">0</td></tr>
+            <tr><th scope="row">Number of Authors</th><td th:text="${questionBank.noAuthors != null ? questionBank.noAuthors : 0}">0</td></tr>
+        </table></div>
+
+        <div class="form-actions mt-3" th:insert="~{fragments/actions/question-banks :: question-bank-actions(${questionBank}, ${null}, ${10}, ${questionBank.courseId}, 'details')}"></div>
+    </div>
+
+    <div th:if="${questionBank != null and questionBank.questionsMultichoice != null and !#lists.isEmpty(questionBank.questionsMultichoice)}" class="form-container mt-4">
+        <h2>📝 Multiple Choice Questions Preview</h2>
+        <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
+            <thead>
+                <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Question Text</th>
+                    <th scope="col">Author</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="question, iterStat : ${questionBank.questionsMultichoice}" th:if="${iterStat.index < 5}">
+                    <td th:text="${question.id}">N/A</td>
+                    <td th:text="${question.text != null and #strings.length(question.text) > 100 ? #strings.substring(question.text, 0, 100) + '...' : (question.text != null ? question.text : '-')}">N/A</td>
+                    <td>
+                        <a th:if="${question.author != null and question.author.id != null}"
+                           th:href="@{/authors/{id}/details(id=${question.author.id})}"
+                           th:text="${question.author.initials}"
+                           th:title="${question.author.name}"></a>
+                        <span th:if="${question.author == null or question.author.id == null}"
+                              th:text="${question.author != null ? question.author.name : 'N/A'}">N/A</span>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.size(questionBank.questionsMultichoice) > 5}">
+                    <td colspan="3" class="text-center">
+                        <em>... and <span th:text="${#lists.size(questionBank.questionsMultichoice) - 5}">0</span> more questions</em>
+                    </td>
+                </tr>
+            </tbody>
+        </table></div>
+    </div>
+
+    <div th:if="${questionBank != null and questionBank.questionsTruefalse != null and !#lists.isEmpty(questionBank.questionsTruefalse)}" class="form-container mt-4">
+        <h2>✅ True/False Questions Preview</h2>
+        <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
+            <thead>
+                <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Question Text</th>
+                    <th scope="col">Author</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="question, iterStat : ${questionBank.questionsTruefalse}" th:if="${iterStat.index < 5}">
+                    <td th:text="${question.id}">N/A</td>
+                    <td th:text="${question.text != null and #strings.length(question.text) > 100 ? #strings.substring(question.text, 0, 100) + '...' : (question.text != null ? question.text : '-')}">N/A</td>
+                    <td>
+                        <a th:if="${question.author != null and question.author.id != null}"
+                           th:href="@{/authors/{id}/details(id=${question.author.id})}"
+                           th:text="${question.author.initials}"
+                           th:title="${question.author.name}"></a>
+                        <span th:if="${question.author == null or question.author.id == null}"
+                              th:text="${question.author != null ? question.author.name : 'N/A'}">N/A</span>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.size(questionBank.questionsTruefalse) > 5}">
+                    <td colspan="3" class="text-center">
+                        <em>... and <span th:text="${#lists.size(questionBank.questionsTruefalse) - 5}">0</span> more questions</em>
+                    </td>
+                </tr>
+            </tbody>
+        </table></div>
+    </div>
+
+    <div th:if="${questionBank == null}" class="alert mt-3 ui-notice ui-notice-info" role="status">
+        <p>Question bank not found.</p>
+        <a th:href="${backToQuestionBankUrl != null ? backToQuestionBankUrl : '/question-banks'}" class="btn btn-cancel">↩️ Back to Question Banks</a>
+    </div>
+
+</main>
+
+
+
+</body>
+</html>

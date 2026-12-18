@@ -2,6 +2,8 @@ package com.unitbv.myquiz.thy.service;
 
 import com.unitbv.myquiz.api.dto.QuestionCorrectionDto;
 import com.unitbv.myquiz.api.settings.ControllerSettings;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
+import com.unitbv.myquiz.thy.exception.ApiErrorTranslator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,8 +13,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClientException;
 
 import java.util.Map;
 
@@ -26,16 +27,19 @@ public class QuestionCorrectionService {
 
     private static final Logger log = LoggerFactory.getLogger(QuestionCorrectionService.class);
 
-    private final RestTemplate restTemplate;
+    private final BusinessApiClient businessApiClient;
     private final SessionService sessionService;
+    private final ApiErrorTranslator errorTranslator;
 
     @Value("${MYQUIZ_API_BASE_URL}")
     private String apiBaseUrl;
 
     @Autowired
-    public QuestionCorrectionService(RestTemplate restTemplate, SessionService sessionService) {
-        this.restTemplate = restTemplate;
+    public QuestionCorrectionService(BusinessApiClient businessApiClient, SessionService sessionService,
+                                     ApiErrorTranslator errorTranslator) {
+        this.businessApiClient = businessApiClient;
         this.sessionService = sessionService;
+        this.errorTranslator = errorTranslator;
     }
 
     /**
@@ -109,7 +113,7 @@ public class QuestionCorrectionService {
             String url = buildCorrectionUrl(questionId, operation);
             
             HttpEntity<QuestionCorrectionDto> entity = sessionService.createAuthorizedRequest(correctionDto);
-            ResponseEntity<T> response = restTemplate.exchange(
+            ResponseEntity<T> response = businessApiClient.exchange(
                 url,
                 HttpMethod.POST,
                 entity,
@@ -118,22 +122,13 @@ public class QuestionCorrectionService {
             
             return response.getBody();
             
-        } catch (HttpClientErrorException.Forbidden ex) {
-            log.atError().setMessage("Session expired during {} operation").addArgument(operation).log();
-            sessionService.invalidateCurrentSession();
-            throw new CorrectionServiceException("Session expired. Please log in again.", ex);
-        } catch (HttpClientErrorException ex) {
-            log.atError().setMessage("HTTP error during {} operation: {} - {}").addArgument(operation).addArgument(ex.getStatusCode()).addArgument(ex.getMessage()).log();
-            throw new CorrectionServiceException(
-                String.format("Failed to %s question: %s", operation, ex.getMessage()), 
-                ex
-            );
-        } catch (Exception ex) {
-            log.atError().setCause(ex).setMessage("Unexpected error during {} operation").addArgument(operation).log();
-            throw new CorrectionServiceException(
-                String.format("Unexpected error during %s operation: %s", operation, ex.getMessage()), 
-                ex
-            );
+        } catch (RestClientException ex) {
+            throw translatedFailure(ex, operation);
+        } catch (RuntimeException ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, "Unable to complete the operation. Please try again.");
+            log.atError().setCause(ex).setMessage("Unexpected {} failure with code={} traceId={}")
+                    .addArgument(operation).addArgument(error.code()).addArgument(error.traceId()).log();
+            throw new CorrectionServiceException(error.message(), ex);
         }
     }
 
@@ -148,7 +143,7 @@ public class QuestionCorrectionService {
             String url = buildCorrectionUrl(questionId, operation);
             
             HttpEntity<QuestionCorrectionDto> entity = sessionService.createAuthorizedRequest(correctionDto);
-            ResponseEntity<T> response = restTemplate.exchange(
+            ResponseEntity<T> response = businessApiClient.exchange(
                 url,
                 HttpMethod.POST,
                 entity,
@@ -157,23 +152,25 @@ public class QuestionCorrectionService {
             
             return response.getBody();
             
-        } catch (HttpClientErrorException.Forbidden ex) {
-            log.atError().setMessage("Session expired during {} operation").addArgument(operation).log();
-            sessionService.invalidateCurrentSession();
-            throw new CorrectionServiceException("Session expired. Please log in again.", ex);
-        } catch (HttpClientErrorException ex) {
-            log.atError().setMessage("HTTP error during {} operation: {} - {}").addArgument(operation).addArgument(ex.getStatusCode()).addArgument(ex.getMessage()).log();
-            throw new CorrectionServiceException(
-                String.format("Failed to %s question: %s", operation, ex.getMessage()), 
-                ex
-            );
-        } catch (Exception ex) {
-            log.atError().setCause(ex).setMessage("Unexpected error during {} operation").addArgument(operation).log();
-            throw new CorrectionServiceException(
-                String.format("Unexpected error during %s operation: %s", operation, ex.getMessage()), 
-                ex
-            );
+        } catch (RestClientException ex) {
+            throw translatedFailure(ex, operation);
+        } catch (RuntimeException ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, "Unable to complete the operation. Please try again.");
+            log.atError().setCause(ex).setMessage("Unexpected {} failure with code={} traceId={}")
+                    .addArgument(operation).addArgument(error.code()).addArgument(error.traceId()).log();
+            throw new CorrectionServiceException(error.message(), ex);
         }
+    }
+
+    private CorrectionServiceException translatedFailure(RestClientException exception, String operation) {
+        ApiErrorTranslator.UiError error = errorTranslator.translate(
+                exception, "Unable to complete the operation. Please try again.");
+        if (error.code() == ApiErrorCode.AUTHENTICATION_REQUIRED) {
+            sessionService.invalidateCurrentSession();
+        }
+        log.atError().setCause(exception).setMessage("{} operation failed with code={} traceId={}")
+                .addArgument(operation).addArgument(error.code()).addArgument(error.traceId()).log();
+        return new CorrectionServiceException(error.message(), exception);
     }
 
     /**

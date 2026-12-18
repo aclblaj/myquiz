@@ -2,8 +2,10 @@ package com.unitbv.myquiz.thy.config;
 
 import com.unitbv.myquiz.thy.interceptor.RequestLoggingInterceptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -17,6 +19,12 @@ public class ThymeleafConfig implements WebMvcConfigurer {
 
     private final RequestLoggingInterceptor requestLoggingInterceptor;
 
+    @Value("${myquiz.api.connect-timeout-ms:5000}")
+    private int apiConnectTimeoutMs;
+
+    @Value("${myquiz.api.read-timeout-ms:120000}")
+    private int apiReadTimeoutMs;
+
     @Autowired
     public ThymeleafConfig(RequestLoggingInterceptor requestLoggingInterceptor) {
         this.requestLoggingInterceptor = requestLoggingInterceptor;
@@ -27,7 +35,10 @@ public class ThymeleafConfig implements WebMvcConfigurer {
      */
     @Bean
     public RestTemplate restTemplate() {
-        return new RestTemplate();
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(apiConnectTimeoutMs);
+        requestFactory.setReadTimeout(apiReadTimeoutMs);
+        return new RestTemplate(requestFactory);
     }
 
     /**

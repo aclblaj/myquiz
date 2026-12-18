@@ -6,6 +6,7 @@ import com.unitbv.myquiz.api.dto.AuthorFilterRequestDto;
 import com.unitbv.myquiz.api.dto.AuthorFilterResponseDto;
 import com.unitbv.myquiz.api.dto.AuthorFormDataDto;
 import com.unitbv.myquiz.api.dto.AuthorUpsertDto;
+import com.unitbv.myquiz.api.settings.ControllerSettings;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -49,7 +50,7 @@ public interface AuthorApi {
             }
     )
     @GetMapping("/{id}")
-    ResponseEntity<AuthorDto> getAuthorById(@Parameter(description = "Author ID", required = true) @PathVariable Long id);
+    ResponseEntity<AuthorDto> getAuthorById(@Parameter(description = "Author ID", required = true) @PathVariable(ControllerSettings.PATH_ID) Long id);
 
     @Operation(summary = "Create new author", description = "Create a new author")
     @ApiResponses(
@@ -59,7 +60,7 @@ public interface AuthorApi {
                     @ApiResponse(responseCode = "500", description = "Internal server error")
             }
     )
-    @PostMapping("")
+    @PostMapping
     ResponseEntity<AuthorDto> createAuthor(@Parameter(description = "Author data", required = true) @Valid @RequestBody AuthorUpsertDto authorUpsertDto);
 
     @Operation(summary = "Update author", description = "Update an existing author by ID")
@@ -73,7 +74,7 @@ public interface AuthorApi {
     )
     @PutMapping("/{id}")
     ResponseEntity<AuthorDto> updateAuthor(
-            @Parameter(description = "Author ID", required = true) @PathVariable Long id,
+            @Parameter(description = "Author ID", required = true) @PathVariable(ControllerSettings.PATH_ID) Long id,
             @Parameter(description = "Author data", required = true) @Valid @RequestBody AuthorUpsertDto authorUpsertDto
     );
 
@@ -86,7 +87,7 @@ public interface AuthorApi {
             }
     )
     @DeleteMapping("/{id}")
-    ResponseEntity<Void> deleteAuthor(@Parameter(description = "Author ID", required = true) @PathVariable Long id);
+    ResponseEntity<Void> deleteAuthor(@Parameter(description = "Author ID", required = true) @PathVariable(ControllerSettings.PATH_ID) Long id);
 
     @Operation(summary = "Get questions by author", description = "Retrieve questions created by a specific author")
     @ApiResponses(
@@ -97,7 +98,7 @@ public interface AuthorApi {
             }
     )
     @GetMapping("/name/{authorName}/questions")
-    ResponseEntity<AuthorFormDataDto> getQuestionsForAuthorName(@PathVariable("authorName") String authorName);
+    ResponseEntity<AuthorFormDataDto> getQuestionsForAuthorName(@PathVariable(ControllerSettings.PATH_AUTHOR_NAME) String authorName);
 
     @Operation(summary = "Get questions by author ID", description = "Retrieve questions created by a specific author using their ID")
     @ApiResponses(
@@ -108,7 +109,7 @@ public interface AuthorApi {
             }
     )
     @GetMapping("/id/{authorId}/questions")
-    ResponseEntity<AuthorFormDataDto> getQuestionsForAuthorId(@PathVariable("authorId") Long authorId);
+    ResponseEntity<AuthorFormDataDto> getQuestionsForAuthorId(@PathVariable(ControllerSettings.PATH_AUTHOR_ID) Long authorId);
 
     @Operation(summary = "Get author by name", description = "Retrieve a specific author by their name")
     @ApiResponses(
@@ -119,7 +120,7 @@ public interface AuthorApi {
             }
     )
     @GetMapping("/name/{name}")
-    ResponseEntity<AuthorDto> getAuthorByName(@PathVariable("name") String name);
+    ResponseEntity<AuthorDto> getAuthorByName(@PathVariable(ControllerSettings.PATH_NAME) String name);
 
     @Operation(summary = "List authors filtered", description = "Filter authors by course, authorId, page, pageSize", tags = {"Authors"}, operationId = "listAuthors", security = {@SecurityRequirement(name = "bearerAuth")})
     @ApiResponses(
@@ -141,5 +142,5 @@ public interface AuthorApi {
             }
     )
     @GetMapping("/{id}/details")
-    ResponseEntity<AuthorDetailsDto> getAuthorDetails(@PathVariable("id") Long id);
+    ResponseEntity<AuthorDetailsDto> getAuthorDetails(@PathVariable(ControllerSettings.PATH_ID) Long id);
 }

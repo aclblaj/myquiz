@@ -3,14 +3,14 @@ package com.unitbv.myquiz.app.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.unitbv.myquiz.api.dto.AuthorDto;
 import com.unitbv.myquiz.api.dto.AuthorFilterRequestDto;
-import com.unitbv.myquiz.api.dto.AuthorInfo;
+import com.unitbv.myquiz.api.dto.AuthorSummaryDto;
 import com.unitbv.myquiz.api.dto.CourseDto;
-import com.unitbv.myquiz.api.dto.QuestionBankInfo;
-import com.unitbv.myquiz.app.services.AuthorService;
-import com.unitbv.myquiz.app.services.CourseService;
-import com.unitbv.myquiz.app.services.FilterOptionsService;
-import com.unitbv.myquiz.app.services.QuestionBankAuthorService;
-import com.unitbv.myquiz.app.services.QuestionBankService;
+import com.unitbv.myquiz.api.dto.QuestionBankOptionDto;
+import com.unitbv.myquiz.app.services.author.AuthorService;
+import com.unitbv.myquiz.app.services.course.CourseService;
+import com.unitbv.myquiz.app.services.filter.FilterOptionsService;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankAuthorService;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -95,12 +95,12 @@ class AuthorControllerFilterRegressionTest {
                 eq("name"),
                 eq("asc")
         )).thenReturn(page);
-        when(filterOptionsService.resolveAuthorOptions(isNull(), eq("Algorithms"))).thenReturn(List.of(new AuthorInfo(
+        when(filterOptionsService.resolveAuthorOptions(isNull(), eq("Algorithms"))).thenReturn(List.of(new AuthorSummaryDto(
                 1L,
                 "Alice Author",
                 null
         )));
-        when(questionBankService.getQuestionBankInfoByCourse("Algorithms")).thenReturn(List.of(new QuestionBankInfo(
+        when(questionBankService.getQuestionBankInfoByCourse("Algorithms")).thenReturn(List.of(new QuestionBankOptionDto(
                 11L,
                 "QB 1",
                 "Algorithms"

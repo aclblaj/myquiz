@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Duplicate Recompute &amp; History</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 duplicate-management-page ui-content">
+    <header class="duplicate-page-header">
+        <span class="duplicate-page-icon" aria-hidden="true">↻</span>
+        <div>
+            <p class="duplicate-eyebrow">DATA QUALITY</p>
+            <h1>Duplicate Recompute &amp; Management</h1>
+            <p class="duplicate-page-subtitle">Choose a comparison scope, run a recompute, and review previous runs.</p>
+        </div>
+    </header>
+
+    <!-- Success/Error Messages -->
+    <div th:if="${message != null}" class="duplicate-notice duplicate-notice-success" role="status" th:text="${message}"></div>
+    <div th:if="${errorMessage != null}" class="duplicate-notice duplicate-notice-error" role="alert" th:text="${errorMessage}"></div>
+
+    <!-- ===== SECTION 1: Recompute Criteria Filter ===== -->
+    <section class="card mt-3 duplicate-card criteria-card" aria-labelledby="criteriaHeading">
+        <div class="duplicate-section-heading">
+            <span class="section-icon" aria-hidden="true">⚙</span>
+            <div>
+                <h2 id="criteriaHeading">Recompute criteria</h2>
+                <p>Set the scope and comparison algorithm before starting.</p>
+            </div>
+            <span class="step-pill">STEP 1 · CONFIGURE</span>
+        </div>
+
+        <form id="duplicateForm" method="post" th:action="@{/duplicate-management/recompute}"
+              th:data-options-url="@{/duplicate-management/filter-options}">
+            <input type="hidden" name="page" th:value="${currentPage}"/>
+            <input type="hidden" name="pageSize" th:value="${pageSize}"/>
+
+            <div class="criteria-panel">
+                <p class="criteria-instructions">Choose a course first. Question bank and author narrow the scope; leaving them empty includes all matching records. Changing a filter does not start a recompute.</p>
+                <div class="criteria-grid">
+
+                    <!-- Course Selection -->
+                    <div class="criteria-field">
+                        <label for="courseSelect" class="searchfilter-label">1. Course <span class="form-optional">(required)</span></label>
+                        <select id="courseSelect" name="courseId" class="searchfilter-select" required>
+                            <option value="">-- Select a course --</option>
+                            <option th:each="course : ${courses}"
+                                    th:value="${course.id}"
+                                    th:text="${course.course}"
+                                    th:selected="${course.id == selectedCourseId}"></option>
+                        </select>
+                    </div>
+
+                    <!-- Question Bank Selection -->
+                    <div class="criteria-field">
+                        <label for="questionBankSelect" class="searchfilter-label">
+                            2. Question Bank <span class="form-optional">(optional)</span>
+                        </label>
+                        <select id="questionBankSelect" name="questionBankId" class="searchfilter-select"
+                                th:disabled="${selectedCourseId == null}">
+                            <option value="">-- All question banks --</option>
+                            <option th:each="qb : ${questionBanks}"
+                                    th:value="${qb.id}"
+                                    th:text="${qb.name}"
+                                    th:selected="${qb.id == selectedQuestionBankId}"></option>
+                        </select>
+                    </div>
+
+                    <!-- Author Selection -->
+                    <div class="criteria-field">
+                        <label for="authorSelect" class="searchfilter-label">
+                            3. Author <span class="form-optional">(optional)</span>
+                        </label>
+                        <select id="authorSelect" name="authorId" class="searchfilter-select"
+                                th:disabled="${selectedQuestionBankId == null}">
+                            <option value="">-- All authors --</option>
+                            <option th:each="author : ${questionBankAuthors}"
+                                    th:value="${author.id}"
+                                    th:text="${author.name}"
+                                    th:selected="${author.id == selectedAuthorId}"></option>
+                        </select>
+                    </div>
+
+                    <!-- Strategy Selection -->
+                    <div class="criteria-field criteria-field-algorithm">
+                        <label for="strategySelect" class="searchfilter-label">4. Comparison algorithm</label>
+                        <select id="strategySelect" name="strategy" class="searchfilter-select">
+                            <option th:each="strategy : ${availableStrategies}"
+                                    th:value="${strategy.algorithmName}"
+                                    th:text="${strategy.displayName + ' – ' + strategy.description}"
+                                    th:selected="${selectedStrategy == strategy.algorithmName}">
+                            </option>
+                        </select>
+                    </div>
+
+                </div>
+                <p class="criteria-instructions ui-help">Choose a course to enable question banks, then choose a bank to enable authors.</p>
+                <button id="refreshCriteria" type="submit" name="action" value="loadCascade" class="btn btn-outline">Update available choices</button>
+            </div>
+
+            <div id="filterOptionsError" class="duplicate-notice duplicate-notice-error" role="alert" hidden></div>
+            <p id="filterOptionsStatus" class="ui-help" role="status" hidden></p>
+
+            <!-- Scope indicator -->
+            <div id="recomputeScope" class="scope-summary" aria-live="polite">
+                <span class="scope-icon" aria-hidden="true">◎</span>
+                <strong>Computation scope</strong>
+                <span id="scopeSummary" th:text="${selectedCourseId == null ? 'Choose a course to define the scope.' : (selectedAuthorId != null ? 'Author #' + selectedAuthorId + ' / Question Bank #' + selectedQuestionBankId + ' / Course #' + selectedCourseId : (selectedQuestionBankId != null ? 'Question Bank #' + selectedQuestionBankId + ' / Course #' + selectedCourseId : 'Full course #' + selectedCourseId))}">Choose a course to define the scope.</span>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="duplicate-action-row">
+                <button th:if="${menuPermissions == null or menuPermissions['canModifyQuestion']}" type="submit" name="action" value="recompute" class="btn btn-primary action-recompute"
+                        th:disabled="${selectedCourseId == null}">
+                    <span aria-hidden="true">↻</span> Run duplicate recompute
+                </button>
+                <button type="submit" name="action" value="statistics" class="btn btn-info action-statistics"
+                        th:disabled="${selectedCourseId == null}">
+                    <span aria-hidden="true">▥</span> View statistics
+                </button>
+                <details th:if="${menuPermissions == null or menuPermissions['canModifyQuestion']}" class="ui-confirm"><summary>Clear all duplicates</summary><p>Clear all duplicate links for the selected scope? You can rebuild them by running recompute. Close this section to cancel.</p>
+                    <button type="submit" name="action" value="clear" class="btn btn-delete" th:disabled="${selectedCourseId == null}">Confirm clear</button>
+                </details>
+            </div>
+        </form>
+    </section>
+
+    <!-- ===== SECTION 2: Recompute Results + Save ===== -->
+    <section th:if="${recomputeResult != null}" class="card mt-3 duplicate-card result-card" aria-labelledby="resultHeading">
+        <div class="duplicate-section-heading">
+            <span class="section-icon" aria-hidden="true">↗</span>
+            <div>
+                <h2 id="resultHeading">Recompute results</h2>
+                <p>Summary of the latest run.</p>
+                <p th:if="${historySaved}" class="ui-help" role="status">This run was saved automatically to recompute history.</p>
+                <p th:if="${historySaved == false}" class="ui-help" role="alert">The recompute finished, but its history entry could not be saved.</p>
+            </div>
+        </div>
+
+        <div class="duplicate-table-wrap"><div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table result-table">
+            <thead>
+            <tr>
+                <th scope="col">Metric</th>
+                <th scope="col">Value</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr><td>Course</td><td th:text="${recomputeResult.courseName}"></td></tr>
+            <tr><td>Total Questions</td><td th:text="${recomputeResult.totalQuestions}"></td></tr>
+            <tr><td>Multichoice Questions</td><td th:text="${recomputeResult.multichoiceQuestions}"></td></tr>
+            <tr><td>True/False Questions</td><td th:text="${recomputeResult.truefalseQuestions}"></td></tr>
+            <tr><td>Duplicate Links Removed</td><td th:text="${recomputeResult.duplicateLinksRemoved}"></td></tr>
+            <tr><td>Duplicate Errors Removed</td><td th:text="${recomputeResult.duplicateErrorsRemoved}"></td></tr>
+            <tr><td>Duplicate Errors Created</td><td th:text="${recomputeResult.duplicateErrorsCreated}"></td></tr>
+            <tr><td>Duration</td><td th:text="${recomputeResult.durationMs + ' ms'}"></td></tr>
+            <tr><td>Started At</td>
+                <td th:text="${#temporals.format(recomputeResult.startedAt, 'yyyy-MM-dd HH:mm:ss')}"></td></tr>
+            <tr><td>Ended At</td>
+                <td th:text="${#temporals.format(recomputeResult.endedAt, 'yyyy-MM-dd HH:mm:ss')}"></td></tr>
+            </tbody>
+        </table></div></div>
+
+    </section>
+
+    <!-- ===== SECTION 3: Duplicate Statistics ===== -->
+    <section th:if="${statistics != null}" class="card mt-3 duplicate-card result-card" aria-labelledby="statisticsHeading">
+        <div class="duplicate-section-heading"><span class="section-icon" aria-hidden="true">▥</span><div><h2 id="statisticsHeading">Duplicate statistics</h2><p>Current duplicate coverage for this scope.</p></div></div>
+        <div class="duplicate-table-wrap"><div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table result-table">
+            <thead>
+            <tr><th scope="col">Metric</th><th scope="col">Value</th></tr>
+            </thead>
+            <tbody>
+            <tr><td>Course Name</td><td th:text="${statistics.courseName}"></td></tr>
+            <tr><td>Total Questions</td><td th:text="${statistics.totalQuestions}"></td></tr>
+            <tr><td>Questions with Duplicate Errors</td><td th:text="${statistics.questionsWithDuplicateErrors}"></td></tr>
+            <tr><td>Total Duplicate Links</td><td th:text="${statistics.duplicateLinks}"></td></tr>
+            <tr th:if="${statistics.totalQuestions != null and statistics.totalQuestions > 0}">
+                <td>Duplicate Error Percentage</td>
+                <td th:text="${#numbers.formatDecimal(statistics.questionsWithDuplicateErrors * 100.0 / statistics.totalQuestions, 1, 2) + '%'}"></td>
+            </tr>
+            </tbody>
+        </table></div></div>
+    </section>
+
+    <!-- ===== SECTION 4: Clear Result ===== -->
+    <section th:if="${clearResult != null}" class="card mt-3 duplicate-card result-card" aria-labelledby="clearHeading">
+        <div class="duplicate-section-heading"><span class="section-icon" aria-hidden="true">✓</span><div><h2 id="clearHeading">Duplicates cleared</h2><p>Clear operation completed for the selected scope.</p></div></div>
+        <div class="duplicate-notice duplicate-notice-success">
+            Cleared <strong th:text="${clearResult}"></strong> duplicate links successfully.
+        </div>
+    </section>
+
+    <!-- ===== SECTION 5: Recompute History ===== -->
+    <section class="card mt-3 duplicate-card history-card" aria-labelledby="historyHeading">
+        <div class="duplicate-section-heading history-heading">
+            <span class="section-icon" aria-hidden="true">▤</span>
+            <div><h2 id="historyHeading">Recompute history</h2><p>Review saved runs and their scope, algorithm, and results.</p></div>
+        </div>
+
+        <form method="get" th:action="@{/duplicate-management}" class="history-filter">
+            <input type="hidden" name="courseId" th:value="${selectedCourseId}"/>
+            <input type="hidden" name="questionBankId" th:value="${selectedQuestionBankId}"/>
+            <input type="hidden" name="authorId" th:value="${selectedAuthorId}"/>
+            <input type="hidden" name="strategy" th:value="${selectedStrategy}"/>
+            <div class="list-filter-field">
+                <label for="historyPageSize">Rows per page</label>
+                <select id="historyPageSize" name="pageSize" class="searchfilter-select">
+                    <th:block th:replace="~{fragments/pagination :: page-size-options(${pageSize})}"></th:block>
+                </select>
+            </div>
+            <input type="hidden" name="page" value="1">
+            <button type="submit" class="btn-filter">Apply</button>
+        </form>
+
+        <div class="duplicate-table-wrap"><div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table history-table">
+            <thead>
+            <tr>
+                <th scope="col">#</th>
+                <th scope="col">Course</th>
+                <th scope="col">Scope</th>
+                <th scope="col">Algorithm</th>
+                <th scope="col">Questions</th>
+                <th scope="col">Links Removed</th>
+                <th scope="col">Errors Created</th>
+                <th scope="col">Duration</th>
+                <th scope="col">Saved At</th>
+                <th scope="col" class="actions">Actions</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:if="${recomputeHistory == null or #lists.isEmpty(recomputeHistory)}">
+                <td colspan="10">No recompute history entries yet. Run a recompute to add its result automatically.</td>
+            </tr>
+            <tr th:each="entry, stat : ${recomputeHistory}"
+                th:if="${recomputeHistory != null and !#lists.isEmpty(recomputeHistory)}">
+                <td th:text="${stat.count}"></td>
+                <td th:text="${entry.courseName != null ? entry.courseName : ('#' + entry.courseId)}"></td>
+                <td>
+                    <span th:if="${entry.authorId != null}"
+                          class="badge badge-warn"
+                          th:text="'Author #' + ${entry.authorId} + ' / QB #' + ${entry.questionBankId}"></span>
+                    <span th:if="${entry.authorId == null and entry.questionBankId != null}"
+                          class="badge badge-warn"
+                          th:text="'QB #' + ${entry.questionBankId}"></span>
+                    <span th:if="${entry.authorId == null and entry.questionBankId == null}"
+                          class="badge badge-success">Full Course</span>
+                </td>
+                <td>
+                    <span class="badge badge-success" th:text="${entry.strategy}"></span>
+                </td>
+                <td th:text="${entry.totalQuestions}"></td>
+                <td th:text="${entry.duplicateLinksRemoved}"></td>
+                <td th:text="${entry.duplicateErrorsCreated}"></td>
+                <td th:text="${entry.durationMs + ' ms'}"></td>
+                <td th:text="${entry.savedAt != null ? #temporals.format(entry.savedAt, 'yyyy-MM-dd HH:mm') : '-'}"></td>
+                <td class="actions history-actions">
+                    <form th:if="${menuPermissions == null or menuPermissions['canModifyQuestion']}" method="post"
+                          th:action="@{'/duplicate-management/history/' + ${entry.id} + '/delete'}">
+                        <input type="hidden" name="courseId"       th:value="${selectedCourseId}"/>
+                        <input type="hidden" name="questionBankId" th:value="${selectedQuestionBankId}"/>
+                        <input type="hidden" name="authorId"       th:value="${selectedAuthorId}"/>
+                        <input type="hidden" name="strategy"        th:value="${selectedStrategy}"/>
+                        <input type="hidden" name="page"           th:value="${currentPage}"/>
+                        <input type="hidden" name="pageSize"       th:value="${pageSize}"/>
+                        <details class="ui-confirm"><summary>🗑️ Delete</summary><p>Delete this history entry? Close this section to cancel.</p><button type="submit" class="btn btn-outline">Confirm</button></details>
+                    </form>
+                </td>
+            </tr>
+            </tbody>
+        </table></div></div>
+        <div th:replace="~{fragments/pagination :: controls(${pagination}, 'recompute history entr(y/ies)')}"></div>
+    </section>
+
+</main>
+
+<script th:src="@{/js/template-duplicate-recompute.js}" defer></script>
+
+</body>
+</html>

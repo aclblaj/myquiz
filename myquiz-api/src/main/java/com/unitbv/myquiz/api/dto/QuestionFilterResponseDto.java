@@ -25,27 +25,27 @@ public class QuestionFilterResponseDto extends BaseFilterDto {
     private QuestionBankDto selectedQuestionBank;
     private String authorName;
 
-    public List<AuthorInfo> getAuthors() {
+    public List<AuthorSummaryDto> getAuthors() {
         return getFilterAuthors();
     }
 
-    public void setAuthors(List<AuthorInfo> authors) {
+    public void setAuthors(List<AuthorSummaryDto> authors) {
         setFilterAuthors(authors);
     }
 
-    public List<QuestionBankInfo> getQuestionBanks() {
+    public List<QuestionBankOptionDto> getQuestionBanks() {
         return getFilterQuestionBanks();
     }
 
-    public void setQuestionBanks(List<QuestionBankInfo> questionBanks) {
+    public void setQuestionBanks(List<QuestionBankOptionDto> questionBanks) {
         setFilterQuestionBanks(questionBanks);
     }
 
-    public List<CourseInfo> getAllCourses() {
+    public List<CourseOptionDto> getAllCourses() {
         return getFilterCourses();
     }
 
-    public void setAllCourses(List<CourseInfo> allCourses) {
+    public void setAllCourses(List<CourseOptionDto> allCourses) {
         setFilterCourses(allCourses);
     }
 }

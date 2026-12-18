@@ -1,9 +1,13 @@
 package com.unitbv.myquiz.app.services;
 
+import com.unitbv.myquiz.app.services.course.CourseService;
+import com.unitbv.myquiz.app.services.duplicate.QuestionDuplicationService;
+
 import com.unitbv.myquiz.api.dto.CourseDto;
 import com.unitbv.myquiz.api.dto.CourseDuplicateRecomputeResultDto;
 import com.unitbv.myquiz.api.dto.DuplicateRecomputeHistoryDto;
 import com.unitbv.myquiz.app.entities.Course;
+import com.unitbv.myquiz.app.exception.ApiException;
 import com.unitbv.myquiz.app.repositories.CourseRepository;
 import com.unitbv.myquiz.app.repositories.DuplicateRecomputeHistoryRepository;
 import com.unitbv.myquiz.app.repositories.QuestionBankRepository;
@@ -12,6 +16,7 @@ import com.unitbv.myquiz.app.repositories.QuestionErrorRepository;
 import com.unitbv.myquiz.app.repositories.QuestionRepository;
 import com.unitbv.myquiz.app.testutil.ServiceTestData;
 import com.unitbv.myquiz.app.testutil.TestEntityFactory;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
                 "myquiz.tasks.duplicate-check.core-pool-size=80",
                 "myquiz.tasks.duplicate-check.max-pool-size=80",
                 "myquiz.tasks.duplicate-check.queue-capacity=20000",
-                "logging.level.com.unitbv.myquiz.app.services.QuestionDuplicationService=DEBUG"
+                "logging.level.com.unitbv.myquiz.app.services.duplicate.QuestionDuplicationService=DEBUG"
         }
 )
 @Transactional
@@ -84,12 +89,14 @@ class CourseServiceTest {
 
     @Test
     void createCourseRejectsNullDto() {
-        assertThrows(IllegalArgumentException.class, () -> courseService.createCourse(null));
+        ApiException exception = assertThrows(ApiException.class, () -> courseService.createCourse(null));
+        assertEquals(ApiErrorCode.INVALID_ARGUMENT, exception.getErrorCode());
     }
 
     @Test
     void createCourseRejectsBlankName() {
-        assertThrows(IllegalArgumentException.class, () -> courseService.createCourse(courseDto(" ")));
+        ApiException exception = assertThrows(ApiException.class, () -> courseService.createCourse(courseDto(" ")));
+        assertEquals(ApiErrorCode.INVALID_ARGUMENT, exception.getErrorCode());
     }
 
     @Test
@@ -127,7 +134,22 @@ class CourseServiceTest {
 
     @Test
     void findByIdRejectsNullId() {
-        assertThrows(IllegalArgumentException.class, () -> courseService.findById(null));
+        ApiException exception = assertThrows(ApiException.class, () -> courseService.findById(null));
+        assertEquals(ApiErrorCode.INVALID_ARGUMENT, exception.getErrorCode());
+    }
+
+    @Test
+    void recomputeDuplicatesForCourseRejectsNullId() {
+        ApiException exception = assertThrows(ApiException.class,
+                () -> courseService.recomputeDuplicatesForCourse((Long) null));
+        assertEquals(ApiErrorCode.INVALID_ARGUMENT, exception.getErrorCode());
+    }
+
+    @Test
+    void recomputeDuplicatesForCourseRejectsMissingCourse() {
+        ApiException exception = assertThrows(ApiException.class,
+                () -> courseService.recomputeDuplicatesForCourse(-1L));
+        assertEquals(ApiErrorCode.COURSE_NOT_FOUND, exception.getErrorCode());
     }
 
     @Test
@@ -154,12 +176,70 @@ class CourseServiceTest {
 
     @Test
     void deleteCourseByIdRejectsMissingCourse() {
-        assertThrows(IllegalArgumentException.class, () -> courseService.deleteCourseById(-1L));
+        ApiException exception = assertThrows(ApiException.class, () -> courseService.deleteCourseById(-1L));
+        assertEquals(ApiErrorCode.COURSE_NOT_FOUND, exception.getErrorCode());
     }
 
     @Test
     void getDuplicateStatisticsRejectsNullCourseId() {
-        assertThrows(IllegalArgumentException.class, () -> courseService.getDuplicateStatistics((Long) null));
+        ApiException exception = assertThrows(ApiException.class,
+                () -> courseService.getDuplicateStatistics((Long) null));
+        assertEquals(ApiErrorCode.INVALID_ARGUMENT, exception.getErrorCode());
+    }
+
+    @Test
+    void recomputeWithStrategyRejectsNullOrMissingCourse() {
+        ApiException nullId = assertThrows(ApiException.class,
+                () -> courseService.recomputeDuplicatesForCourseWithStrategy(null, "levenshtein"));
+        assertEquals(ApiErrorCode.INVALID_ARGUMENT, nullId.getErrorCode());
+
+        ApiException missing = assertThrows(ApiException.class,
+                () -> courseService.recomputeDuplicatesForCourseWithStrategy(-1L, "levenshtein"));
+        assertEquals(ApiErrorCode.COURSE_NOT_FOUND, missing.getErrorCode());
+    }
+
+    @Test
+    void duplicateScopeOperationsUseTypedQuestionBankErrors() {
+        ApiException recompute = assertThrows(ApiException.class,
+                () -> courseService.recomputeDuplicatesForQuestionBank(-1L, "levenshtein"));
+        assertEquals(ApiErrorCode.QUESTION_BANK_NOT_FOUND, recompute.getErrorCode());
+
+        ApiException statistics = assertThrows(ApiException.class,
+                () -> courseService.getDuplicateStatisticsForQuestionBank(-1L));
+        assertEquals(ApiErrorCode.QUESTION_BANK_NOT_FOUND, statistics.getErrorCode());
+
+        ApiException clear = assertThrows(ApiException.class,
+                () -> courseService.clearDuplicatesForQuestionBank(-1L));
+        assertEquals(ApiErrorCode.QUESTION_BANK_NOT_FOUND, clear.getErrorCode());
+    }
+
+    @Test
+    void authorScopeOperationsRejectMissingAuthorIdAsInvalidArgument() {
+        ApiException exception = assertThrows(ApiException.class,
+                () -> courseService.getDuplicateStatisticsForAuthor(1L, null));
+        assertEquals(ApiErrorCode.INVALID_ARGUMENT, exception.getErrorCode());
+    }
+
+    @Test
+    void clearCourseRejectsMissingCourseAsTypedNotFound() {
+        ApiException exception = assertThrows(ApiException.class,
+                () -> courseService.clearDuplicatesForCourse(-1L));
+        assertEquals(ApiErrorCode.COURSE_NOT_FOUND, exception.getErrorCode());
+    }
+
+    @Test
+    void historyOperationsUseTypedValidationAndNotFoundErrors() {
+        ApiException nullId = assertThrows(ApiException.class,
+                () -> courseService.deleteRecomputeHistoryEntry(null));
+        assertEquals(ApiErrorCode.INVALID_ARGUMENT, nullId.getErrorCode());
+
+        ApiException missing = assertThrows(ApiException.class,
+                () -> courseService.deleteRecomputeHistoryEntry(-1L));
+        assertEquals(ApiErrorCode.RESOURCE_NOT_FOUND, missing.getErrorCode());
+
+        ApiException nullResult = assertThrows(ApiException.class,
+                () -> courseService.saveRecomputeHistory(null, "levenshtein", null, null, null));
+        assertEquals(ApiErrorCode.INVALID_ARGUMENT, nullResult.getErrorCode());
     }
 
     @Test

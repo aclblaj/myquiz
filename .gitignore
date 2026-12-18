@@ -9,3 +9,4 @@ replay_pid*
 !.env.example
 application-local.properties
 prompt/
+guidelines.md

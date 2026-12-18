@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Database Statistics</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <header th:replace="~{fragments/ui :: page-header('Database Statistics', 'Overview of business records and question quality.')}"></header>
+
+    <div class="searchfilter">
+        Overview of all database tables and their record counts.
+    </div>
+
+    <!-- Error message display -->
+    <div th:if="${errorMessage}" class="list-error-message">
+        <strong>Error:</strong> <span th:text="${errorMessage}"></span>
+    </div>
+
+    <!-- Styled Table -->
+    <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
+        <thead>
+        <tr>
+            <th scope="col" class="text-left">Table Name</th>
+            <th scope="col" class="text-right">Record Count</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:if="${statistics != null && !statistics.isEmpty()}" th:each="entry : ${statistics}" class="data-row">
+            <td class="text-left" th:text="${entry.key}"></td>
+            <td class="text-right text-mono" th:text="${entry.value}"></td>
+        </tr>
+        <tr th:if="${statistics == null || statistics.isEmpty()}" class="empty-row">
+            <td colspan="2" class="list-empty-message">No statistics available</td>
+        </tr>
+        </tbody>
+    </table></div>
+
+    <!-- Total Records Summary -->
+    <div class="total-elements text-center" th:if="${statistics != null && !statistics.isEmpty()}">
+        <strong>Total Tables:</strong> <span th:text="${statistics.size()}"></span>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="page-actions-centered">
+        <a th:href="@{/help}" class="btn btn-outline">↩️ Back to Help</a>
+        <a th:href="@{/statistics}" class="btn btn-info">🔄 Refresh Statistics</a>
+    </div>
+</main>
+
+</body>
+</html>

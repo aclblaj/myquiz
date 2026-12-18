@@ -1,6 +1,8 @@
 package com.unitbv.myquiz.thy.controller;
 
 import com.unitbv.myquiz.api.settings.ControllerSettings;
+import com.unitbv.myquiz.thy.exception.ApiErrorTranslator;
+import com.unitbv.myquiz.thy.service.BusinessApiClient;
 import com.unitbv.myquiz.thy.service.SessionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,7 +16,6 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.SessionAttributes;
-import org.springframework.web.client.RestTemplate;
 
 import java.util.Map;
 
@@ -29,15 +30,18 @@ public class ThyHomeController {
     private static final Logger log = LoggerFactory.getLogger(ThyHomeController.class);
 
     private final SessionService sessionService;
-    private final RestTemplate restTemplate;
+    private final BusinessApiClient businessApiClient;
+    private final ApiErrorTranslator errorTranslator;
 
     @Value("${MYQUIZ_API_BASE_URL}")
     private String apiUrl;
 
     @Autowired
-    public ThyHomeController(SessionService sessionService, RestTemplate restTemplate) {
+    public ThyHomeController(SessionService sessionService, BusinessApiClient businessApiClient,
+                             ApiErrorTranslator errorTranslator) {
         this.sessionService = sessionService;
-        this.restTemplate = restTemplate;
+        this.businessApiClient = businessApiClient;
+        this.errorTranslator = errorTranslator;
     }
 
     @GetMapping({"/", ""})
@@ -72,13 +76,13 @@ public class ThyHomeController {
             // Create authorized request with JWT token
             HttpEntity<Void> request = sessionService.createAuthorizedRequest();
             if (request == null) {
-                model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, "Session expired. Please log in again.");
-                return "database-statistics";
+                model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN);
+                return "system/database-statistics";
             }
 
             // Call the API to get statistics
             String url = apiUrl + "/data/statistics";
-            ResponseEntity<Map<String, Long>> response = restTemplate.exchange(
+            ResponseEntity<Map<String, Long>> response = businessApiClient.exchange(
                     url, HttpMethod.GET, request, new ParameterizedTypeReference<>() {
                     }
             );
@@ -88,16 +92,20 @@ public class ThyHomeController {
                 model.addAttribute(ControllerSettings.ATTR_STATISTICS, statistics);
                 log.atInfo().addArgument(statistics != null ? statistics.size() : 0).log("Statistics retrieved successfully: {} tables");
             } else {
-                model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, "Unexpected response from server: " + response.getStatusCode());
+                ApiErrorTranslator.UiError error = errorTranslator.fromStatus(
+                        response.getStatusCode(), ControllerSettings.DEFAULT_INTERNAL_ERROR);
+                model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
                 log.atWarn().addArgument(response.getStatusCode()).log("Unexpected response: {}");
             }
 
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(e.getMessage()).log("Error fetching database statistics: {}");
-            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, "Error fetching statistics: " + e.getMessage());
+            ApiErrorTranslator.UiError error = errorTranslator.translate(
+                    e, ControllerSettings.DEFAULT_INTERNAL_ERROR);
+            log.atError().setCause(e).addArgument(error.code()).log("Error fetching database statistics; code={}");
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
         }
 
-        return "database-statistics";
+        return "system/database-statistics";
     }
 
 

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Check with AI</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('pdf-check-page')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main class="container mt-3 pdf-check-page ui-content" id="pdf-check-page">
+<noscript><p class="ui-notice ui-notice-info">This optional interactive tool requires JavaScript. The other administration pages remain available.</p></noscript>
+    <header th:replace="~{fragments/ui :: page-header('📄 PDF Check with AI', 'Ask a question about the selected PDF document.')}"></header>
+    <p>Upload a PDF file and ask questions about its content using AI.</p>
+
+    <!-- Ollama Connection Status -->
+    <div id="ollama-status" class="status-indicator" role="status" aria-live="polite">
+        <span id="status-text">Checking Ollama connection...</span>
+        <button data-action="checkOllamaStatus" class="btn btn-info btn-small u-margin-left-10px">🔍 Check Status</button>
+    </div>
+
+    <!-- Model Selection (shown when models are available) -->
+    <div id="model-selection" class="form-group is-hidden">
+        <label for="llm-model" class="form-label">Select AI Model:</label>
+        <select id="llm-model" class="form-select">
+            <option value="">Loading models...</option>
+        </select>
+    </div>
+
+    <!-- PDF Upload and Question Form -->
+    <div class="form-container">
+        <h2>📄 Upload PDF and Ask Question</h2>
+
+        <form id="pdf-question-form" data-submit-action="submitQuestion">
+            <div class="form-group">
+                <label for="pdf-file" class="form-label">Upload PDF File:</label>
+                <input type="file" id="pdf-file" name="file" accept=".pdf" required class="form-input">
+                <small class="form-text">Maximum file size: 50MB</small>
+            </div>
+
+            <div class="form-group">
+                <label for="question" class="form-label">Your Question:</label>
+                <textarea id="question" name="question" rows="4"
+                          placeholder="What would you like to know about this document?"
+                          required class="form-textarea"></textarea>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-questions" id="submit-btn">
+                    ❓ Ask Question
+                </button>
+                <button type="button" data-action="clearForm" class="btn btn-outline">
+                    🗑️ Clear
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Response Section -->
+    <div id="response-section" class="response-container is-hidden" tabindex="-1" aria-live="polite">
+        <h2>🤖 AI Response</h2>
+        <div id="response-content" class="response-box">
+            <!-- Response will be displayed here -->
+        </div>
+        <div id="response-meta" class="response-meta">
+            <!-- Metadata will be displayed here -->
+        </div>
+    </div>
+
+    <!-- Messages -->
+    <div id="message-container" aria-live="polite"></div>
+
+    <!-- Sample Questions -->
+    <div class="samples-section">
+        <h2>💡 Tips</h2>
+        <ul>
+            <li>Upload a PDF file containing text (scanned images won't work)</li>
+            <li>Ask specific questions about the content</li>
+            <li>The AI will analyze the document and provide answers based on its content</li>
+            <li>Larger documents may take longer to process</li>
+            <li>Make sure Ollama is running and at least one model is installed</li>
+        </ul>
+    </div>
+</main>
+
+
+
+<script th:src="@{/js/template-check-pdf.js}" defer></script>
+
+</body>
+</html>
+

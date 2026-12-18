@@ -1,10 +1,13 @@
 package com.unitbv.myquiz.app.controller;
 
+import com.unitbv.myquiz.api.settings.ControllerSettings;
+
 import com.unitbv.myquiz.api.dto.OllamaRequestDto;
 import com.unitbv.myquiz.api.dto.OllamaResponseDto;
+import com.unitbv.myquiz.api.dto.QuestionImprovementAcknowledgementDto;
 import com.unitbv.myquiz.api.interfaces.OllamaApi;
-import com.unitbv.myquiz.api.settings.ControllerSettings;
-import com.unitbv.myquiz.app.services.OllamaService;
+import com.unitbv.myquiz.app.exception.InvalidRequestException;
+import com.unitbv.myquiz.app.services.integration.OllamaService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import org.slf4j.Logger;
@@ -16,9 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.OffsetDateTime;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * REST controller for Ollama AI integration endpoints
@@ -40,52 +41,31 @@ public class OllamaController implements OllamaApi {
      */
     @Override
     public ResponseEntity<OllamaResponseDto> generateContent(@Valid @RequestBody OllamaRequestDto request) {
-        try {
-            log.atInfo().addArgument(request.getModel()).addArgument(request.getPrompt().length())
-                    .log("Generating AI response with model: {} for prompt length: {}");
-            return ResponseEntity.ok(ollamaService.generateResponse(request.getModel(), request.getPrompt()));
-        } catch (Exception e) {
-            log.atError().setCause(e).log("Error generating AI response");
-            return ResponseEntity.status(503).build();
-        }
+        return ResponseEntity.ok(ollamaService.generateResponse(request.getModel(), request.getPrompt()));
     }
 
     @Override
     public ResponseEntity<OllamaResponseDto> generateQuestions(
-            @RequestParam("topic") String topic,
-            @RequestParam(value = "count", defaultValue = "5") Integer count) {
+        @RequestParam(ControllerSettings.PARAM_TOPIC) String topic,
+            @RequestParam(value = ControllerSettings.PARAM_COUNT, defaultValue = "5") Integer count) {
         if (topic == null || topic.isBlank() || count == null || count < 1) {
-            return ResponseEntity.badRequest().build();
+            throw new InvalidRequestException("Topic and count must be valid");
         }
 
         String prompt = "Generate " + count + " quiz questions about the following topic: " + topic.trim();
-        try {
-            return ResponseEntity.ok(ollamaService.generateResponse(null, prompt));
-        } catch (Exception e) {
-            log.atError().setCause(e).log("Error generating questions for topic");
-            return ResponseEntity.status(503).build();
-        }
+        return ResponseEntity.ok(ollamaService.generateResponse(null, prompt));
     }
 
     /**
      * Improve questions using AI
      */
     @Override
-    public ResponseEntity<Map<String, Object>> improveQuestions(@NotEmpty @RequestBody List<Long> questionIds) {
-        try {
-            Map<String, Object> response = new HashMap<>();
-            response.put(ControllerSettings.RESPONSE_KEY_MESSAGE, "Question improvement process initiated");
-            response.put("questionIds", questionIds);
-            response.put("timestamp", OffsetDateTime.now());
-
-            // Implementation would process questions through AI for improvement
-            log.atInfo().addArgument(questionIds.size()).log("Processing {} questions for AI improvement");
-
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            log.atError().setCause(e).log("Error improving questions with AI");
-            return ResponseEntity.internalServerError().body(Map.of(ControllerSettings.KEY_ERROR, "Question improvement failed", ControllerSettings.RESPONSE_KEY_MESSAGE, e.getMessage()));
-        }
+    public ResponseEntity<QuestionImprovementAcknowledgementDto> improveQuestions(@NotEmpty @RequestBody List<Long> questionIds) {
+        QuestionImprovementAcknowledgementDto response = new QuestionImprovementAcknowledgementDto(
+                "Question improvement request acknowledged; processing is not implemented",
+                questionIds,
+                OffsetDateTime.now());
+        return ResponseEntity.ok(response);
     }
 
     /**

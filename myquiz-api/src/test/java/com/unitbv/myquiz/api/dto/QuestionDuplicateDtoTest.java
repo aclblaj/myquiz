@@ -25,7 +25,7 @@ class QuestionDuplicateDtoTest {
         dto.setType(QuestionType.MULTICHOICE);
         dto.setCourse("RC");
         dto.setQuestionBankName("Quiz 1");
-        dto.setAuthor(AuthorInfo.builder().id(1L).name("Author 1").initials("A1").build());
+        dto.setAuthor(AuthorSummaryDto.builder().id(1L).name("Author 1").initials("A1").build());
         dto.setRow(7);
         dto.setCause("Title: 'test' found as substring into 'test extended'");
 

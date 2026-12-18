@@ -21,11 +21,11 @@ import java.util.List;
 @EqualsAndHashCode(callSuper = true)
 public class BaseFilterDto extends PaginationResponseDto {
     @JsonIgnore
-    private List<AuthorInfo> filterAuthors;
+    private List<AuthorSummaryDto> filterAuthors;
 
     @JsonIgnore
-    private List<CourseInfo> filterCourses;
+    private List<CourseOptionDto> filterCourses;
 
     @JsonIgnore
-    private List<QuestionBankInfo> filterQuestionBanks;
+    private List<QuestionBankOptionDto> filterQuestionBanks;
 }

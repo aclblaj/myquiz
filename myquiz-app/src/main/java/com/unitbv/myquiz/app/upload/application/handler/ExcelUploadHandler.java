@@ -6,10 +6,11 @@ import com.unitbv.myquiz.api.types.TemplateType;
 import com.unitbv.myquiz.app.entities.Author;
 import com.unitbv.myquiz.app.entities.QuestionBank;
 import com.unitbv.myquiz.app.repositories.QuestionBankRepository;
-import com.unitbv.myquiz.app.services.AuthorService;
-import com.unitbv.myquiz.app.services.CourseService;
-import com.unitbv.myquiz.app.services.FileService;
-import com.unitbv.myquiz.app.services.QuestionService;
+import com.unitbv.myquiz.app.services.author.AuthorService;
+import com.unitbv.myquiz.app.services.course.CourseService;
+import com.unitbv.myquiz.app.services.importing.ExcelParsingService;
+import com.unitbv.myquiz.app.services.files.FileService;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankService;
 import com.unitbv.myquiz.app.specifications.QuestionBankSpecification;
 import com.unitbv.myquiz.app.upload.domain.validation.UploadInputValidator;
 import org.slf4j.Logger;
@@ -20,30 +21,34 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Optional;
 
 @Component
 public class ExcelUploadHandler {
     private static final Logger logger = LoggerFactory.getLogger(ExcelUploadHandler.class);
 
-    private final QuestionService questionService;
+    private final ExcelParsingService excelParsingService;
     private final AuthorService authorService;
     private final FileService fileService;
     private final CourseService courseService;
     private final UploadInputValidator uploadInputValidator;
+    private final QuestionBankService questionBankService;
     private final QuestionBankRepository questionBankRepository;
 
-    public ExcelUploadHandler(QuestionService questionService,
+    public ExcelUploadHandler(ExcelParsingService excelParsingService,
                               AuthorService authorService,
                               FileService fileService,
                               CourseService courseService,
                               UploadInputValidator uploadInputValidator,
+                              QuestionBankService questionBankService,
                               QuestionBankRepository questionBankRepository) {
-        this.questionService = questionService;
+        this.excelParsingService = excelParsingService;
         this.authorService = authorService;
         this.fileService = fileService;
         this.courseService = courseService;
         this.uploadInputValidator = uploadInputValidator;
+        this.questionBankService = questionBankService;
         this.questionBankRepository = questionBankRepository;
     }
 
@@ -59,7 +64,7 @@ public class ExcelUploadHandler {
             filepath = fileService.uploadFile(file);
         } catch (IOException e) {
             logger.atError().setCause(e).addArgument(file.getOriginalFilename()).log("Failed to save Excel file '{}' before processing");
-            throw new IllegalStateException("Could not save uploaded Excel file: " + e.getMessage(), e);
+            throw new IllegalStateException("Could not save uploaded Excel file", e);
         }
         logger.atInfo().addArgument(filepath).log("File uploaded to: {}");
 
@@ -86,7 +91,7 @@ public class ExcelUploadHandler {
                 throw new IllegalStateException("Could not retrieve author entity for ID: " + authorDto.getId());
             }
 
-            String parseResult = questionService.parseFileSheets(questionBank, authorEntity, filepath);
+            String parseResult = excelParsingService.parseFileSheets(questionBank, authorEntity, Path.of(filepath));
             logger.atInfo().addArgument(parseResult).log("Parse result: {}");
 
             if (parseResult == null || parseResult.isBlank()) {
@@ -165,7 +170,7 @@ public class ExcelUploadHandler {
         questionBank.setName(name);
         questionBank.setCourse(courseService.getOrCreateCourseEntity(course));
         questionBank.setStudyYear(null);
-        return questionService.saveQuestionBank(questionBank);
+        return questionBankService.saveQuestionBank(questionBank);
     }
 }
 

@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Question Correction Tool</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+<noscript><p class="ui-notice ui-notice-info">This optional interactive tool requires JavaScript. The other administration pages remain available.</p></noscript>
+    <header th:replace="~{fragments/ui :: page-header('🤖 AI Question Correction Tool', 'Review suggested changes before applying them to the question.')}"></header>
+    <p>Edit your question and use AI-powered corrections and improvements. Supports both Multiple Choice and True/False questions.</p>
+
+    <div class="form-actions question-correction-nav">
+        <a th:if="${questionViewUrl != null}" th:href="${questionViewUrl}" class="btn btn-info">👁️ View Question</a>
+        <a th:href="${backToQuestionsUrl != null ? backToQuestionsUrl : '/questions'}" class="btn btn-outline">↩️ Back to Questions</a>
+        <a th:href="${backToQuestionsUrl != null ? backToQuestionsUrl : '/questions'}" class="btn btn-cancel">✖️ Cancel</a>
+    </div>
+
+    <!-- Ollama Connection Status and Model Selection -->
+    <div id="ollama-status" class="status-indicator" role="status" aria-live="polite">
+        <span id="status-text">Checking Ollama connection...</span>
+        <button data-action="checkOllamaHealth" class="btn btn-info btn-small question-correction-status-button">🔍 Check Status</button>
+        <span id="model-select-container" class="question-correction-model-container">
+            <label for="ai-model-select"><strong>AI Model:</strong></label>
+            <select id="ai-model-select" class="form-select question-correction-model-select">
+                <!-- Dynamically populated -->
+            </select>
+        </span>
+    </div>
+
+    <!-- Hidden field to store question type -->
+    <input type="hidden" id="question-type" th:value="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.type != null ? correctionDto.originalQuestion.type : 'MULTICHOICE'}" />
+
+    <!-- Two-Panel Layout: Original and Corrected -->
+    <div class="dual-panel-container">
+        <!-- Left Panel: Original Question -->
+        <div class="panel original-panel">
+            <h2>📝 Original Question</h2>
+            <input type="hidden" id="question-id" th:value="${correctionDto != null && correctionDto.originalQuestion != null ? correctionDto.originalQuestion.id : ''}" />
+
+            <div class="form-group">
+                <label for="original-title" class="form-label">Question Title:</label>
+                <input type="text" id="original-title" placeholder="Enter question title..." class="form-input"
+                       th:value="${correctionDto != null && correctionDto.originalQuestion != null ? correctionDto.originalQuestion.title : ''}">
+            </div>
+
+            <div class="form-group">
+                <label for="original-text" class="form-label">Question Text:</label>
+                <textarea id="original-text" rows="4" placeholder="Enter the question text..." class="form-textarea"
+                          th:text="${correctionDto != null && correctionDto.originalQuestion != null ? correctionDto.originalQuestion.text : ''}"></textarea>
+            </div>
+
+            <div class="form-grid-2col">
+                <div class="form-group">
+                    <label for="original-chapter" class="form-label">Chapter:</label>
+                    <input type="text" id="original-chapter" placeholder="Chapter" class="form-input"
+                           th:value="${correctionDto != null && correctionDto.originalQuestion != null ? correctionDto.originalQuestion.chapter : ''}">
+                </div>
+                <div class="form-group">
+                    <label for="original-author" class="form-label">Author Name:</label>
+                    <input type="text" id="original-author" placeholder="Author" class="form-input"
+                           th:value="${correctionDto != null && correctionDto.originalQuestion != null ? correctionDto.originalQuestion.author.name : ''}">
+                </div>
+            </div>
+
+            <div class="form-grid-2col">
+                <div class="form-group">
+                    <label for="original-course" class="form-label">Course Name:</label>
+                    <input type="text" id="original-course" placeholder="Course" class="form-input"
+                           th:value="${correctionDto != null && correctionDto.originalQuestion != null ? correctionDto.originalQuestion.course : ''}">
+                </div>
+                <div class="form-group">
+                    <label for="original-questionBankName" class="form-label">Question Bank Name:</label>
+                    <input type="text" id="original-questionBankName" placeholder="Question Bank" class="form-input"
+                           th:value="${correctionDto != null && correctionDto.originalQuestion != null ? correctionDto.originalQuestion.questionBankName : ''}">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="original-language" class="form-label">Language:</label>
+                <select id="original-language" class="form-select">
+                    <option value="ro" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.language == 'ro'}">Romanian</option>
+                    <option value="en" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.language == 'en'}">English</option>
+                </select>
+            </div>
+
+            <fieldset class="form-fieldset">
+                <legend class="form-legend">Response Options & Weights</legend>
+                <div class="answer-weight-row">
+                    <input type="text" id="original-response1" aria-label="original response 1" placeholder="Response 1" class="form-input"
+                           th:value="${correctionDto != null && correctionDto.originalQuestion != null ? correctionDto.originalQuestion.response1 : ''}" />
+                    <select id="original-weight1" aria-label="original weight 1" class="form-select weight-select">
+                        <option value="-100" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse1 == -100}">-100</option>
+                        <option value="-50" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse1 == -50}">-50</option>
+                        <option value="0" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse1 == 0}">0</option>
+                        <option value="25" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse1 == 25}">25</option>
+                        <option value="33.33333" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse1 == 33.33333}">33.33333</option>
+                        <option value="50" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse1 == 50}">50</option>
+                        <option value="100" th:selected="${correctionDto == null || correctionDto.originalQuestion == null || correctionDto.originalQuestion.weightResponse1 == 100}">100</option>
+                    </select>
+                </div>
+                <div class="answer-weight-row">
+                    <input type="text" id="original-response2" aria-label="original response 2" placeholder="Response 2" class="form-input"
+                           th:value="${correctionDto != null && correctionDto.originalQuestion != null ? correctionDto.originalQuestion.response2 : ''}" />
+                    <select id="original-weight2" aria-label="original weight 2" class="form-select weight-select">
+                        <option value="-100" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse2 == -100}">-100</option>
+                        <option value="-50" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse2 == -50}">-50</option>
+                        <option value="0" th:selected="${correctionDto == null || correctionDto.originalQuestion == null || correctionDto.originalQuestion.weightResponse2 == 0}">0</option>
+                        <option value="25" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse2 == 25}">25</option>
+                        <option value="33.33333" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse2 == 33.33333}">33.33333</option>
+                        <option value="50" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse2 == 50}">50</option>
+                        <option value="100" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse2 == 100}">100</option>
+                    </select>
+                </div>
+                <div class="answer-weight-row" data-response-num="3">
+                    <input type="text" id="original-response3" aria-label="original response 3" placeholder="Response 3" class="form-input"
+                           th:value="${correctionDto != null && correctionDto.originalQuestion != null ? correctionDto.originalQuestion.response3 : ''}" />
+                    <select id="original-weight3" aria-label="original weight 3" class="form-select weight-select">
+                        <option value="-100" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse3 == -100}">-100</option>
+                        <option value="-50" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse3 == -50}">-50</option>
+                        <option value="0" th:selected="${correctionDto == null || correctionDto.originalQuestion == null || correctionDto.originalQuestion.weightResponse3 == 0}">0</option>
+                        <option value="25" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse3 == 25}">25</option>
+                        <option value="33.33333" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse3 == 33.33333}">33.33333</option>
+                        <option value="50" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse3 == 50}">50</option>
+                        <option value="100" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse3 == 100}">100</option>
+                    </select>
+                </div>
+                <div class="answer-weight-row" data-response-num="4">
+                    <input type="text" id="original-response4" aria-label="original response 4" placeholder="Response 4" class="form-input"
+                           th:value="${correctionDto != null && correctionDto.originalQuestion != null ? correctionDto.originalQuestion.response4 : ''}" />
+                    <select id="original-weight4" aria-label="original weight 4" class="form-select weight-select">
+                        <option value="-100" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse4 == -100}">-100</option>
+                        <option value="-50" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse4 == -50}">-50</option>
+                        <option value="0" th:selected="${correctionDto == null || correctionDto.originalQuestion == null || correctionDto.originalQuestion.weightResponse4 == 0}">0</option>
+                        <option value="25" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse4 == 25}">25</option>
+                        <option value="33.33333" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse4 == 33.33333}">33.33333</option>
+                        <option value="50" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse4 == 50}">50</option>
+                        <option value="100" th:selected="${correctionDto != null && correctionDto.originalQuestion != null && correctionDto.originalQuestion.weightResponse4 == 100}">100</option>
+                    </select>
+                </div>
+            </fieldset>
+
+            <div class="form-group">
+                <label for="original-answer-reference" class="form-label">Answer Reference:</label>
+                <textarea id="original-answer-reference" rows="3" placeholder="Reference details used to justify/correct the answer..." class="form-textarea"
+                          th:text="${correctionDto != null && correctionDto.originalQuestion != null ? correctionDto.originalQuestion.answerReferenceText : ''}"></textarea>
+            </div>
+
+        </div>
+
+        <!-- Right Panel: Corrected Question -->
+        <div class="panel corrected-panel">
+            <h2>✅ Corrected Question</h2>
+
+            <div class="form-group">
+                <label for="corrected-title" class="form-label">Question Title:</label>
+                <input type="text" id="corrected-title" placeholder="Corrected title will appear here..." class="form-input">
+            </div>
+
+            <div class="form-group">
+                <label for="corrected-text" class="form-label">Question Text:</label>
+                <textarea id="corrected-text" rows="4" placeholder="Corrected text will appear here..." class="form-textarea"></textarea>
+            </div>
+
+            <div class="form-grid-2col">
+                <div class="form-group">
+                    <label for="corrected-chapter" class="form-label">Chapter:</label>
+                    <input type="text" id="corrected-chapter" placeholder="Chapter" class="form-input">
+                </div>
+                <div class="form-group">
+                    <label for="corrected-author" class="form-label">Author Name:</label>
+                    <input type="text" id="corrected-author" placeholder="Author" class="form-input">
+                </div>
+            </div>
+
+            <div class="form-grid-2col">
+                <div class="form-group">
+                    <label for="corrected-course" class="form-label">Course Name:</label>
+                    <input type="text" id="corrected-course" placeholder="Course" class="form-input">
+                </div>
+                <div class="form-group">
+                    <label for="corrected-questionBankName" class="form-label">Question Bank Name:</label>
+                    <input type="text" id="corrected-questionBankName" placeholder="Question Bank" class="form-input">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="corrected-language" class="form-label">Language:</label>
+                <select id="corrected-language" class="form-select">
+                    <option value="ro">Romanian</option>
+                    <option value="en">English</option>
+                </select>
+            </div>
+
+            <fieldset class="form-fieldset">
+                <legend class="form-legend">Response Options & Weights</legend>
+                <div class="answer-weight-row">
+                    <input type="text" id="corrected-response1" aria-label="corrected response 1" placeholder="Response 1" class="form-input" />
+                    <select id="corrected-weight1" aria-label="corrected weight 1" class="form-select weight-select">
+                        <option value="-100">-100</option>
+                        <option value="-50">-50</option>
+                        <option value="0" selected>0</option>
+                        <option value="25">25</option>
+                        <option value="33.33333">33.33333</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+                <div class="answer-weight-row">
+                    <input type="text" id="corrected-response2" aria-label="corrected response 2" placeholder="Response 2" class="form-input" />
+                    <select id="corrected-weight2" aria-label="corrected weight 2" class="form-select weight-select">
+                        <option value="-100">-100</option>
+                        <option value="-50">-50</option>
+                        <option value="0" selected>0</option>
+                        <option value="25">25</option>
+                        <option value="33.33333">33.33333</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+                <div class="answer-weight-row" data-response-num="3">
+                    <input type="text" id="corrected-response3" aria-label="corrected response 3" placeholder="Response 3" class="form-input" />
+                    <select id="corrected-weight3" aria-label="corrected weight 3" class="form-select weight-select">
+                        <option value="-100">-100</option>
+                        <option value="-50">-50</option>
+                        <option value="0" selected>0</option>
+                        <option value="25">25</option>
+                        <option value="33.33333">33.33333</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+                <div class="answer-weight-row" data-response-num="4">
+                    <input type="text" id="corrected-response4" aria-label="corrected response 4" placeholder="Response 4" class="form-input" />
+                    <select id="corrected-weight4" aria-label="corrected weight 4" class="form-select weight-select">
+                        <option value="-100">-100</option>
+                        <option value="-50">-50</option>
+                        <option value="0" selected>0</option>
+                        <option value="25">25</option>
+                        <option value="33.33333">33.33333</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+            </fieldset>
+
+            <div class="form-group">
+                <label for="corrected-answer-reference" class="form-label">Answer Reference:</label>
+                <textarea id="corrected-answer-reference" rows="3" placeholder="Corrected reference will appear here..." class="form-textarea"></textarea>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="form-actions centered-actions">
+        <button data-action="correctGrammar" class="btn btn-save" id="grammar-btn">
+            ✏️ Correct Grammar
+        </button>
+        <button data-action="improveQuestion" class="btn btn-new" id="improve-btn">
+            🚀 Improve Question
+        </button>
+        <button data-action="generateAlternatives" class="btn btn-info" id="alternatives-btn">
+            🎯 Generate Alternatives
+        </button>
+        <button data-action="explainAnswer" class="btn btn-export" id="explain-btn">
+            💡 Explain Correct Answer
+        </button>
+        <button data-action="copyToCorrected" class="btn btn-outline" id="copy-btn">
+            📋 Copy to Corrected
+        </button>
+        <button data-action="saveImprovedQuestion" class="btn btn-save-improved" id="save-btn">
+            💾 Save Improved Question
+        </button>
+        <button data-action="clearAll" class="btn btn-delete">
+            🗑️ Clear All
+        </button>
+    </div>
+
+    <!-- Results Section -->
+    <div class="results-section">
+        <h2>Results:</h2>
+        <div id="results-container" role="region" aria-label="AI results" aria-live="polite">
+            <div class="result-placeholder">
+                Results will appear here after processing...
+            </div>
+        </div>
+    </div>
+
+    <!-- Sample Questions for Testing -->
+    <div class="samples-section">
+        <h2>Sample Questions for Testing:</h2>
+        <div class="sample-buttons">
+            <button data-action="loadSample" data-action-arg="1" class="btn btn-outline">🇷🇴 Load Romanian Sample</button>
+            <button data-action="loadSample" data-action-arg="2" class="btn btn-outline">🇬🇧 Load English Sample</button>
+            <button data-action="loadSample" data-action-arg="3" class="btn btn-outline">✍️ Load Grammar Error Sample</button>
+            <button data-action="loadSample" data-action-arg="4" class="btn btn-outline">✅ Load True/False Sample</button>
+        </div>
+    </div>
+</main>
+
+<script th:src="@{/js/template-question-correction.js}" defer></script>
+
+
+</body>
+</html>

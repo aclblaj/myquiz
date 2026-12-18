@@ -1,6 +1,6 @@
 package com.unitbv.myquiz.app.upload.application.handler;
 
-import com.unitbv.myquiz.api.dto.AuthorInfo;
+import com.unitbv.myquiz.api.dto.AuthorSummaryDto;
 import com.unitbv.myquiz.api.dto.CourseDto;
 import com.unitbv.myquiz.api.dto.QuestionDto;
 import com.unitbv.myquiz.api.types.StudyYear;
@@ -8,9 +8,10 @@ import com.unitbv.myquiz.app.entities.Author;
 import com.unitbv.myquiz.app.entities.Question;
 import com.unitbv.myquiz.app.entities.QuestionBank;
 import com.unitbv.myquiz.app.entities.QuestionBankAuthor;
-import com.unitbv.myquiz.app.repositories.QuestionBankAuthorRepository;
-import com.unitbv.myquiz.app.services.CourseService;
-import com.unitbv.myquiz.app.services.QuestionService;
+import com.unitbv.myquiz.app.services.course.CourseService;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankService;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankAuthorService;
+import com.unitbv.myquiz.app.services.question.QuestionService;
 import com.unitbv.myquiz.app.upload.application.support.UploadCourseLookupSupport;
 import com.unitbv.myquiz.app.upload.application.support.UploadNamingSupport;
 import com.unitbv.myquiz.app.upload.domain.parsing.XmlQuestionParser;
@@ -34,7 +35,8 @@ public class XmlUploadHandler {
 
     private final QuestionService questionService;
     private final CourseService courseService;
-    private final QuestionBankAuthorRepository questionBankAuthorRepository;
+    private final QuestionBankService questionBankService;
+    private final QuestionBankAuthorService questionBankAuthorService;
     private final UploadInputValidator uploadInputValidator;
     private final XmlQuestionParser xmlQuestionParser;
     private final QuestionDeduplicationPolicy questionDeduplicationPolicy;
@@ -44,7 +46,8 @@ public class XmlUploadHandler {
 
     public XmlUploadHandler(QuestionService questionService,
                             CourseService courseService,
-                            QuestionBankAuthorRepository questionBankAuthorRepository,
+                            QuestionBankService questionBankService,
+                            QuestionBankAuthorService questionBankAuthorService,
                             UploadInputValidator uploadInputValidator,
                             XmlQuestionParser xmlQuestionParser,
                             QuestionDeduplicationPolicy questionDeduplicationPolicy,
@@ -53,7 +56,8 @@ public class XmlUploadHandler {
                             UploadNamingSupport uploadNamingSupport) {
         this.questionService = questionService;
         this.courseService = courseService;
-        this.questionBankAuthorRepository = questionBankAuthorRepository;
+        this.questionBankService = questionBankService;
+        this.questionBankAuthorService = questionBankAuthorService;
         this.uploadInputValidator = uploadInputValidator;
         this.xmlQuestionParser = xmlQuestionParser;
         this.questionDeduplicationPolicy = questionDeduplicationPolicy;
@@ -75,7 +79,7 @@ public class XmlUploadHandler {
         questionBank.setName(questionBankName);
         questionBank.setCourse(courseService.getOrCreateCourseEntity(courseDto.getCourse()));
         questionBank.setStudyYear(studyYear);
-        final QuestionBank persistedQuestionBank = questionService.saveQuestionBank(questionBank);
+        final QuestionBank persistedQuestionBank = questionBankService.saveQuestionBank(questionBank);
 
         Set<String> courseQuestionCache = questionDeduplicationPolicy.buildCourseQuestionCache(courseDto.getCourse());
         Map<String, Author> authorsByInitials = uploadAuthorResolutionPolicy.loadAuthorCacheByInitials();
@@ -98,7 +102,7 @@ public class XmlUploadHandler {
                 continue;
             }
 
-            AuthorInfo parsedAuthor = parsed.getAuthor();
+            AuthorSummaryDto parsedAuthor = parsed.getAuthor();
             String parsedInitials = parsedAuthor != null ? parsedAuthor.getInitials() : null;
             Author author = uploadAuthorResolutionPolicy.resolveAuthor(parsedInitials, authorsByInitials);
             QuestionBankAuthor relation = relationByAuthorId.computeIfAbsent(author.getId(), authorId -> {
@@ -106,7 +110,7 @@ public class XmlUploadHandler {
                 qba.setAuthor(author);
                 qba.setQuestionBank(persistedQuestionBank);
                 qba.setSource(uploadNamingSupport.safeArchiveName(xml.getOriginalFilename()));
-                return questionBankAuthorRepository.save(qba);
+                return questionBankAuthorService.saveQuestionBankAuthor(qba);
             });
 
             Question question = new Question();

@@ -1,0 +1,238 @@
+name: myquiz
+
+# Docker Compose configuration for MyQuiz application with multiple services
+# Run these commands from the repository root so .env and build contexts resolve correctly.
+# docker compose --env-file .env -f infrastructure/docker/docker-compose.yml --profile dev build --no-cache
+# docker compose --env-file .env -f infrastructure/docker/docker-compose.yml --profile dev up -d --force-recreate --remove-orphans
+# Use a distinct Compose project name for an isolated installation. Avoid `down -v`
+# unless you explicitly intend to delete that project's PostgreSQL and file volumes.
+#
+# OLLAMA CONFIGURATION:
+# This configuration uses an existing Ollama instance running on the host machine.
+# - Services connect to Ollama via: http://host.docker.internal:11434
+# - No Ollama container is started by Docker Compose
+# - To use Ollama features, install and run Ollama on your host machine (https://ollama.ai)
+# - If Ollama is already running on localhost:11434, no additional setup is needed
+
+services:
+  postgres:
+    image: postgres:18.4
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the environment or .env}
+      BUSINESS_DB: ${BUSINESS_DB:-myquiz_business}
+      BUSINESS_DB_OWNER: ${BUSINESS_DB_OWNER:-myquiz_business_owner}
+      BUSINESS_DB_USER: ${BUSINESS_DB_USER:-myquiz_business_app}
+      BUSINESS_DB_PASSWORD: ${BUSINESS_DB_PASSWORD:?Set BUSINESS_DB_PASSWORD in the environment or .env}
+      IAM_DB: ${IAM_DB:-myquiz_iam}
+      IAM_DB_OWNER: ${IAM_DB_OWNER:-myquiz_iam_owner}
+      IAM_DB_USER: ${IAM_DB_USER:-myquiz_iam_app}
+      IAM_DB_PASSWORD: ${IAM_DB_PASSWORD:?Set IAM_DB_PASSWORD in the environment or .env}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../../infrastructure/docker/postgres/01-provision-databases.sh:/docker-entrypoint-initdb.d/01-provision-databases.sh:ro
+      - ../../data/init-business-database.sql:/opt/myquiz-init-business.sql:ro
+      - ../../data/init-iam-database.sql:/opt/myquiz-init-iam.sql:ro
+      # Optional test data (uncomment if needed):
+      # - ../../data/test-data/insert-dummy-courses.sql:/docker-entrypoint-initdb.d/02-test-courses.sql:ro
+      # - ../../data/test-data/insert-dummy-quizzes.sql:/docker-entrypoint-initdb.d/03-test-quizzes.sql:ro
+      # Initialization scripts run only when this project's data volume is empty.
+    ports:
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    networks:
+      - myquiz-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-postgres} -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  myquiz-app:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      myquiz-auth:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://postgres:5432/${BUSINESS_DB:-myquiz_business}}
+      SPRING_DATASOURCE_USERNAME: ${BUSINESS_DB_USER:-myquiz_business_app}
+      SPRING_DATASOURCE_PASSWORD: ${BUSINESS_DB_PASSWORD:?Set BUSINESS_DB_PASSWORD in the environment or .env}
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      SPRING_JPA_SHOW_SQL: false
+      SPRING_JPA_DATABASE_PLATFORM: org.hibernate.dialect.PostgreSQLDialect
+      SPRING_JPA_PROPERTIES_HIBERNATE_ID_INCREMENT_SIZE_MISMATCH_STRATEGY: NONE
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8082
+      LOGGING_LEVEL_COM_UNITBV_MYQUIZ: INFO
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: WARN
+      FRONTEND_URL: http://myquiz-thymeleaf:8080
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the environment or .env}
+      JWT_ISSUER: ${JWT_ISSUER:-myquiz-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-myquiz-services}
+      OLLAMA_API_URL: http://host.docker.internal:11434
+      OLLAMA_DEFAULT_MODEL: llama3
+      OLLAMA_TIMEOUT_SECONDS: 120
+      UPLOAD_MAX_FILE_SIZE: ${UPLOAD_MAX_FILE_SIZE:-150MB}
+      UPLOAD_MAX_REQUEST_SIZE: ${UPLOAD_MAX_REQUEST_SIZE:-150MB}
+      MYQUIZ_UPLOAD_ARCHIVE_MAX_ENTRIES: ${MYQUIZ_UPLOAD_ARCHIVE_MAX_ENTRIES:-500}
+      MYQUIZ_UPLOAD_ARCHIVE_MAX_ENTRY_BYTES: ${MYQUIZ_UPLOAD_ARCHIVE_MAX_ENTRY_BYTES:-52428800}
+      MYQUIZ_UPLOAD_ARCHIVE_MAX_TOTAL_BYTES: ${MYQUIZ_UPLOAD_ARCHIVE_MAX_TOTAL_BYTES:-524288000}
+      MYQUIZ_UPLOAD_ARCHIVE_MAX_COMPRESSION_RATIO: ${MYQUIZ_UPLOAD_ARCHIVE_MAX_COMPRESSION_RATIO:-100}
+      MYQUIZ_TASKS_READ_AND_PARSE_CORE_POOL_SIZE: 10
+      MYQUIZ_TASKS_READ_AND_PARSE_MAX_POOL_SIZE: 25
+      MYQUIZ_TASKS_DUPLICATE_CHECK_CORE_POOL_SIZE: 20
+      MYQUIZ_TASKS_DUPLICATE_CHECK_MAX_POOL_SIZE: 20
+      MYQUIZ_TASKS_DUPLICATE_CHECK_QUEUE_CAPACITY: 200
+    ports:
+      - "${APP_HOST_PORT:-8082}:8082"
+    volumes:
+      - app_logs:/app/logs
+      - uploaded_files:/app/uploads
+    networks:
+      - myquiz-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/api/system/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    profiles: ["dev"]
+
+  adminer:
+    image: adminer:4.8.1
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+      ADMINER_DESIGN: dracula
+    ports:
+      - "${ADMINER_HOST_PORT:-8083}:8080"
+    networks: [myquiz-network]
+    depends_on:
+      - postgres
+    profiles: ["dev"]
+
+  nginx:
+    image: nginx:alpine
+    container_name: myquiz-nginx
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    ports:
+      - "${HTTP_HOST_PORT:-80}:80"
+      - "${HTTPS_HOST_PORT:-443}:443"
+    networks: [myquiz-network]
+    depends_on:
+      - postgres
+    profiles: ["production"]
+    restart: unless-stopped
+
+  myquiz-thymeleaf:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.thymeleaf
+    depends_on:
+      myquiz-app:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8080
+      MYQUIZ_API_BASE_URL: http://myquiz-app:8082/api
+      AUTH_API_URL: http://myquiz-auth:8090/api/auth
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the environment or .env}
+      JWT_ISSUER: ${JWT_ISSUER:-myquiz-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-myquiz-services}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-3600000}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      LOGGING_LEVEL_COM_UNITBV_MYQUIZ: INFO
+      OLLAMA_API_URL: http://host.docker.internal:11434
+      OLLAMA_DEFAULT_MODEL: llama3
+    ports:
+      - "${THYMELEAF_HOST_PORT:-8080}:8080"
+    networks: [myquiz-network]
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    profiles: ["dev"]
+
+  myquiz-auth:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.auth
+    depends_on:
+      myquiz-iam:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8090
+      MYQUIZ_IAM_URL: http://myquiz-iam:8888/api
+      IAM_INTERNAL_SERVICE_KEY: ${IAM_INTERNAL_SERVICE_KEY:?Set IAM_INTERNAL_SERVICE_KEY in the environment or .env}
+      AUTH_LOGIN_RATE_LIMIT_CAPACITY: ${AUTH_LOGIN_RATE_LIMIT_CAPACITY:-10}
+      AUTH_LOGIN_RATE_LIMIT_WINDOW_MS: ${AUTH_LOGIN_RATE_LIMIT_WINDOW_MS:-60000}
+      FRONTEND_URL: http://myquiz-thymeleaf:8080
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the environment or .env}
+      JWT_ISSUER: ${JWT_ISSUER:-myquiz-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-myquiz-services}
+    ports:
+      - "${AUTH_HOST_PORT:-8090}:8090"
+    networks: [myquiz-network]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--max-time", "5", "--output", "/dev/null", "http://localhost:8090/api/auth/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    profiles: ["dev"]
+
+  myquiz-iam:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.iam
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      IAM_PORT: 8888
+      SERVER_PORT: 8888
+      IAM_SERVER_ADDRESS: 0.0.0.0
+      IAM_DATASOURCE_URL: ${IAM_DATASOURCE_URL:-jdbc:postgresql://postgres:5432/${IAM_DB:-myquiz_iam}}
+      IAM_DATASOURCE_USERNAME: ${IAM_DATASOURCE_USERNAME:-${IAM_DB_USER:-myquiz_iam_app}}
+      IAM_DATASOURCE_PASSWORD: ${IAM_DATASOURCE_PASSWORD:-${IAM_DB_PASSWORD:?Set IAM_DB_PASSWORD in the environment or .env}}
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      SPRING_JPA_DATABASE_PLATFORM: org.hibernate.dialect.PostgreSQLDialect
+      IAM_INTERNAL_SERVICE_KEY: ${IAM_INTERNAL_SERVICE_KEY:?Set IAM_INTERNAL_SERVICE_KEY in the environment or .env}
+      IAM_INTERNAL_SERVICE_KEY_PREVIOUS: ${IAM_INTERNAL_SERVICE_KEY_PREVIOUS:-}
+      IAM_BOOTSTRAP_ADMIN_PASSWORD: ${IAM_BOOTSTRAP_ADMIN_PASSWORD:-admin}
+    networks: [myquiz-network]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8888/api/users/test"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    profiles: ["dev"]
+
+volumes:
+  postgres_data:
+    driver: local
+  app_logs:
+    driver: local
+  uploaded_files:
+    driver: local
+
+networks:
+  myquiz-network:
+    driver: bridge

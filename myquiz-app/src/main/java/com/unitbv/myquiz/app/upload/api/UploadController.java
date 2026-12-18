@@ -1,11 +1,16 @@
 package com.unitbv.myquiz.app.upload.api;
 
+import com.unitbv.myquiz.api.settings.ControllerSettings;
+
 import com.unitbv.myquiz.api.dto.ArchiveFolderUploadResultDto;
-import com.unitbv.myquiz.api.dto.ArchiveUploadResult;
+import com.unitbv.myquiz.api.dto.ArchiveUploadResultDto;
 import com.unitbv.myquiz.api.interfaces.UploadApi;
 import com.unitbv.myquiz.api.types.StudyYear;
 import com.unitbv.myquiz.api.types.TemplateType;
+import com.unitbv.myquiz.app.exception.ApiException;
+import com.unitbv.myquiz.app.exception.InvalidRequestException;
 import com.unitbv.myquiz.app.upload.application.UploadApplicationService;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
 import com.unitbv.myquiz.app.upload.api.support.UploadResponseFactory;
 import com.unitbv.myquiz.app.upload.api.support.TemplateTypeResolver;
 import com.unitbv.myquiz.app.upload.api.support.UploadRequestValidator;
@@ -75,11 +80,11 @@ public class UploadController implements UploadApi {
      */
     @Override
     public ResponseEntity<String> uploadExcelFile(
-            @RequestParam("file") MultipartFile file,
-            @RequestParam("username") String username,
-            @RequestParam("courseId") Long courseId,
-            @RequestParam("name") String name,
-            @RequestParam("template") String template
+            @RequestParam(ControllerSettings.FIELD_FILE) MultipartFile file,
+            @RequestParam(ControllerSettings.FIELD_USERNAME) String username,
+            @RequestParam(ControllerSettings.ATTR_COURSE_ID) Long courseId,
+            @RequestParam(ControllerSettings.FIELD_NAME) String name,
+            @RequestParam(ControllerSettings.FIELD_TEMPLATE) String template
     ) {
 
         logger.atInfo().addArgument(file.getOriginalFilename()).addArgument(username).addArgument(courseId).log("uploadExcelFile called: file='{}', author='{}', courseId={}");
@@ -120,10 +125,10 @@ public class UploadController implements UploadApi {
      */
     @Override
     public ResponseEntity<String> uploadArchiveFile(
-            @RequestParam("archive") MultipartFile archive,
-            @RequestParam("courseId") Long courseId,
-            @RequestParam("questionBank") String questionBankName,
-            @RequestParam("studyYear") StudyYear studyYear
+            @RequestParam(ControllerSettings.FIELD_ARCHIVE) MultipartFile archive,
+            @RequestParam(ControllerSettings.ATTR_COURSE_ID) Long courseId,
+            @RequestParam(ControllerSettings.FIELD_QUESTION_BANK) String questionBankName,
+            @RequestParam(ControllerSettings.ATTR_STUDY_YEAR) StudyYear studyYear
     ) {
 
         logger.atInfo().addArgument(archive.getOriginalFilename()).addArgument(questionBankName).addArgument(studyYear).log("uploadArchiveFile called: archive='{}', questionBank='{}', studyYear={}");
@@ -143,7 +148,7 @@ public class UploadController implements UploadApi {
                     }
 
                     // Delegate to service
-                    ArchiveUploadResult result = uploadApplicationService.processArchiveUpload(archive, courseId, questionBankName, studyYear);
+                    ArchiveUploadResultDto result = uploadApplicationService.processArchiveUpload(archive, courseId, questionBankName, studyYear);
 
                     logger.atInfo().addArgument(result.filesProcessed()).log("Archive upload completed successfully - {} files processed");
 
@@ -155,8 +160,8 @@ public class UploadController implements UploadApi {
 
     @Override
     public ResponseEntity<ArchiveFolderUploadResultDto> uploadArchiveFolder(
-            @RequestParam("archives") MultipartFile[] archives,
-            @RequestParam("studyYear") StudyYear studyYear
+            @RequestParam(ControllerSettings.FIELD_ARCHIVES) MultipartFile[] archives,
+            @RequestParam(ControllerSettings.ATTR_STUDY_YEAR) StudyYear studyYear
     ) {
         int providedFiles = archives == null ? 0 : archives.length;
         logger.atInfo().addArgument(providedFiles).addArgument(studyYear).log("uploadArchiveFolder called: files={}, studyYear={}");
@@ -176,10 +181,10 @@ public class UploadController implements UploadApi {
 
     @Override
     public ResponseEntity<String> uploadXmlFile(
-            @RequestParam("xml") MultipartFile xml,
-            @RequestParam("courseId") Long courseId,
-            @RequestParam("questionBankName") String questionBankName,
-            @RequestParam("studyYear") StudyYear studyYear
+            @RequestParam(ControllerSettings.FIELD_XML) MultipartFile xml,
+            @RequestParam(ControllerSettings.ATTR_COURSE_ID) Long courseId,
+            @RequestParam(ControllerSettings.FIELD_QUESTION_BANK_NAME) String questionBankName,
+            @RequestParam(ControllerSettings.ATTR_STUDY_YEAR) StudyYear studyYear
     ) {
         logger.atInfo().addArgument(xml.getOriginalFilename()).addArgument(questionBankName).addArgument(studyYear)
                 .log("uploadXmlFile called: xml='{}', questionBank='{}', studyYear={}");
@@ -205,19 +210,24 @@ public class UploadController implements UploadApi {
 
     private ResponseEntity<String> badRequestIfInvalidFile(MultipartFile file, String message) {
         String validationMessage = uploadRequestValidator.validateNonEmptyFile(file, message);
-        return validationMessage != null ? uploadResponseFactory.badRequest(validationMessage) : null;
-    }
-
+        if (validationMessage != null) {
+            throw new InvalidRequestException(validationMessage);
+        }
+        return null;
+        }
     private ResponseEntity<String> badRequestIfInvalidText(String value, String message) {
         String validationMessage = uploadRequestValidator.validateRequiredText(value, message);
-        return validationMessage != null ? uploadResponseFactory.badRequest(validationMessage) : null;
+        if (validationMessage != null) {
+            throw new InvalidRequestException(validationMessage);
+        }
+        return null;
     }
 
     private TemplateResolution resolveTemplateOrBadRequest(String template) {
         try {
             return new TemplateResolution(templateTypeResolver.resolve(template), null);
         } catch (IllegalArgumentException e) {
-            return new TemplateResolution(null, uploadResponseFactory.badRequest(e.getMessage()));
+            throw new InvalidRequestException("Invalid template type", e);
         }
     }
 
@@ -226,12 +236,14 @@ public class UploadController implements UploadApi {
                                                        ThrowingSupplier<ResponseEntity<String>> operation) {
         try {
             return operation.get();
+        } catch (ApiException e) {
+            throw e;
         } catch (IllegalArgumentException e) {
             logger.atWarn().setCause(e).log(validationLogMessage);
-            return uploadResponseFactory.validationError(e);
+            throw new InvalidRequestException("Invalid upload request", e);
         } catch (Exception e) {
             logger.atError().setCause(e).log(unexpectedLogMessage);
-            return uploadResponseFactory.internalServerError(e);
+            throw new ApiException(ApiErrorCode.INTERNAL_ERROR, "Upload failed", e);
         }
     }
 

@@ -15,20 +15,19 @@
 	<version>0.0.1-SNAPSHOT</version>
 	<packaging>jar</packaging>
 	<name>myquiz-api</name>
-	<description>MyQuiz API module with DTOs, interfaces, and contracts</description>
+	<description>Shared MyQuiz HTTP API contract with DTOs and endpoint interfaces</description>
 	<dependencies>
-		<!-- Spring Web for annotations -->
+		<!-- Spring Web annotations used by the shared endpoint contracts -->
 		<dependency>
 			<groupId>org.springframework</groupId>
 			<artifactId>spring-web</artifactId>
-			<version>${spring-web.version}</version>
 		</dependency>
 
-		<!-- Swagger/OpenAPI annotations -->
+		<!-- OpenAPI annotations only; the Swagger UI belongs to myquiz-app -->
 		<dependency>
-			<groupId>org.springdoc</groupId>
-			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-				<version>${springdoc-openapi-starter-webmvc-ui.version}</version>
+			<groupId>io.swagger.core.v3</groupId>
+			<artifactId>swagger-annotations-jakarta</artifactId>
+			<version>${swagger-annotations.version}</version>
 		</dependency>
 
 		<!-- Validation API -->
@@ -61,6 +60,18 @@
 			<scope>test</scope>
 		</dependency>
 
+		<!-- JSON contract tests need the mapper, but the shared JAR does not. -->
+		<dependency>
+			<groupId>com.fasterxml.jackson.core</groupId>
+			<artifactId>jackson-databind</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.fasterxml.jackson.datatype</groupId>
+			<artifactId>jackson-datatype-jsr310</artifactId>
+			<scope>test</scope>
+		</dependency>
+
 		<dependency>
 			<groupId>org.hibernate.validator</groupId>
 			<artifactId>hibernate-validator</artifactId>
@@ -83,8 +94,7 @@
 				<artifactId>maven-compiler-plugin</artifactId>
 				<version>${maven-compiler-plugin}</version>
 				<configuration>
-					<source>${java.version}</source>
-					<target>${java.version}</target>
+					<release>${maven.compiler.release}</release>
 					<annotationProcessorPaths>
 						<path>
 							<groupId>org.projectlombok</groupId>

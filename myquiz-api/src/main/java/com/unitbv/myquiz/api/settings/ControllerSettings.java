@@ -1,6 +1,6 @@
 package com.unitbv.myquiz.api.settings;
 
-public class ControllerSettings {
+public final class ControllerSettings {
 
     public static final int PAGE_SIZE = 10;
     public static final int MAX_PAGE_SIZE = 100;
@@ -24,8 +24,8 @@ public class ControllerSettings {
     public static final String ATTR_REGISTER_ERROR = "registerError";
     public static final String ATTR_REGISTER_ERROR_MSG = "registerErrorMsg";
     public static final String REDIRECT_HOME = "redirect:/question-banks";
-    public static final String VIEW_LOGIN = "login";
-    public static final String VIEW_REGISTER = "register";
+    public static final String VIEW_LOGIN = "auth/login";
+    public static final String VIEW_REGISTER = "auth/register";
     public static final String DEFAULT_REGISTRATION_ERROR = "Registration failed. Try again.";
     public static final String DEFAULT_INTERNAL_ERROR = "Internal server error. Try again.";
     public static final String KEY_SUCCESS = "success";
@@ -36,10 +36,10 @@ public class ControllerSettings {
     public static final String ATTR_COURSE = "course";
     public static final String ATTR_COURSE_ID = "courseId";
     public static final String ATTR_MESSAGE = "message";
-    public static final String VIEW_COURSE_LIST = "course-list";
-    public static final String VIEW_COURSE_EDIT = "course-edit";
-    public static final String VIEW_COURSE_DETAILS = "course-details";
-    public static final String VIEW_DEFAULT_COURSES_FORM = "default-courses-form";
+    public static final String VIEW_COURSE_LIST = "courses/course-list";
+    public static final String VIEW_COURSE_EDIT = "courses/course-edit";
+    public static final String VIEW_COURSE_DETAILS = "courses/course-details";
+    public static final String VIEW_DEFAULT_COURSES_FORM = "courses/default-courses-form";
     public static final String VIEW_DATA_MANAGEMENT = "admin/data-management";
     public static final String VIEW_REDIRECT_COURSES = "redirect:/courses";
     public static final String VIEW_REDIRECT_ADMIN_DATA = "redirect:/admin/data";
@@ -181,18 +181,18 @@ public class ControllerSettings {
     public static final String ATTR_SUCCESS_MESSAGE = "successMessage";
     public static final String ATTR_ERROR_MESSAGE = "errorMessage";
     public static final String ATTR_DUPLICATE_QUESTION_IDS = "duplicateQuestionIds";
-    public static final String VIEW_QUESTION_LIST = "question-list";
-    public static final String VIEW_QUESTION_VIEW = "question-view";
-    public static final String VIEW_QUESTION_DUPLICATES = "question-duplicates";
-    public static final String QUESTION_EDITOR_MULTICHOICE = "question-editor-mc";
-    public static final String QUESTION_EDITOR_TRUEFALSE = "question-editor-tf";
+    public static final String VIEW_QUESTION_LIST = "questions/question-list";
+    public static final String VIEW_QUESTION_VIEW = "questions/question-view";
+    public static final String VIEW_QUESTION_DUPLICATES = "questions/question-duplicates";
+    public static final String QUESTION_EDITOR_MULTICHOICE = "questions/question-editor-mc";
+    public static final String QUESTION_EDITOR_TRUEFALSE = "questions/question-editor-tf";
     public static final String VIEW_REDIRECT_QUESTIONS = "redirect:/questions";
     public static final String API_QUESTIONS = "/questions";
     public static final String API_QUESTIONS_FILTER = "/questions/filter";
     public static final String API_QUESTION_BANKS = "/question-banks";
     public static final String API_QUESTION_BANKS_SLASH = "/question-banks/";
     public static final String API_QUESTION_BANKS_FILTER = "/question-banks/filter";
-    public static final String API_QUESTION_BANKS_GET_BY_ID = "/question-banks/{questionBankId}";
+    public static final String API_QUESTIONS_BY_QUESTION_BANK_ID = "/question-banks/{questionBankId}";
     public static final String API_QUESTION_BANKS_GET_BY_ID_AND_AUTHOR_ID = "/author/{authorId}/question-banks/{questionBankId}";
     public static final String API_QUESTION_BANKS_DUPLICATES_REMOVE_BY_ID = "/{id:\\d+}/duplicates/remove";
     public static final String API_QUESTION_BANKS_DUPLICATES_REMOVE_ALL_BY_ID = "/{id:\\d+}/duplicates/remove-all";
@@ -262,12 +262,12 @@ public class ControllerSettings {
     public static final String ATTR_QUESTION_BANK = "questionBank";
     public static final String ATTR_QUESTION_BANK_FILTER = "questionBankFilter";
     public static final String ATTR_ERROR_MSG = "errorMsg";
-    public static final String VIEW_QUESTION_BANK_LIST = "question-bank-list";
-    public static final String VIEW_QUESTION_BANK_DETAILS = "question-bank-details";
-    public static final String VIEW_QUESTION_BANK_EXTENDED_DETAILS = "question-bank-extended-details";
-    public static final String VIEW_QUESTION_BANK_STATISTICS = "question-bank-statistics";
-    public static final String VIEW_DUPLICATE_RECOMPUTE = "duplicate-recompute";
-    public static final String QUESTION_BANK_EDITOR = "question-bank-editor";
+    public static final String VIEW_QUESTION_BANK_LIST = "question-banks/question-bank-list";
+    public static final String VIEW_QUESTION_BANK_DETAILS = "question-banks/question-bank-details";
+    public static final String VIEW_QUESTION_BANK_EXTENDED_DETAILS = "question-banks/question-bank-extended-details";
+    public static final String VIEW_QUESTION_BANK_STATISTICS = "question-banks/question-bank-statistics";
+    public static final String VIEW_DUPLICATE_RECOMPUTE = "questions/duplicate-recompute";
+    public static final String QUESTION_BANK_EDITOR = "question-banks/question-bank-editor";
      public static final String VIEW_REDIRECT_QUESTION_BANK = "redirect:/question-banks";
      public static final String VIEW_REDIRECT_AUTH_LOGIN = "redirect:/auth/login";
     // Author
@@ -275,11 +275,11 @@ public class ControllerSettings {
     public static final String ATTR_SELECTED_COURSE_ID = "selectedCourseId";
     public static final String ATTR_SELECTED_AUTHOR_ID = "selectedAuthorId";
     public static final String ATTR_SELECTED_AUTHOR = "selectedAuthor";
-    public static final String VIEW_AUTHOR_LIST = "author-list";
-    public static final String VIEW_AUTHOR_EDIT = "author-edit";
-    public static final String VIEW_AUTHOR_DETAILS = "author-details";
+    public static final String VIEW_AUTHOR_LIST = "authors/author-list";
+    public static final String VIEW_AUTHOR_EDIT = "authors/author-edit";
+    public static final String VIEW_AUTHOR_DETAILS = "authors/author-details";
     public static final String VIEW_REDIRECT_AUTHORS = "redirect:/authors";
-    public static final String VIEW_SUCCESS = "success";
+    public static final String VIEW_SUCCESS = "system/success";
 
     public static final String ATTR_CURRENT_PAGE = "currentPage";
     public static final String ATTR_EDIT_MODE = "editMode";
@@ -302,28 +302,28 @@ public class ControllerSettings {
 
     // Question correction
     public static final String ATTR_CORRECTION_DTO = "correctionDto";
-    public static final String VIEW_QUESTION_CORRECTION = "question-correction";
+    public static final String VIEW_QUESTION_CORRECTION = "questions/question-correction";
     public static final String RESPONSE_KEY_ALTERNATIVES = "alternatives";
     public static final String RESPONSE_KEY_EXPLANATION = "explanation";
     public static final String RESPONSE_KEY_STATUS = "status";
     public static final String RESPONSE_VALUE_SUCCESS = "success";
 
     // Home/Success page
-    public static final String VIEW_HELP = "help";
+    public static final String VIEW_HELP = "system/help";
     public static final String ATTR_MESSAGE_TYPE = "messageType";
     public static final String MESSAGE_TYPE_ERROR = "error";
     public static final String MESSAGE_TYPE_SUCCESS = "success";
 
     // PDF Check
-    public static final String VIEW_CHECK_PDF = "check-pdf";
+    public static final String VIEW_CHECK_PDF = "tools/check-pdf";
     public static final String RESPONSE_KEY_MESSAGE = "message";
     public static final String RESPONSE_KEY_ONLINE = "online";
 
      // Upload
-     public static final String VIEW_UPLOAD_EXCEL = "upload-excel";
-     public static final String VIEW_UPLOAD_ARCHIVE = "upload-archive";
-     public static final String VIEW_UPLOAD_ARCHIVE_FOLDER = "upload-archive-folder";
-     public static final String VIEW_UPLOAD_XML = "upload-xml";
+     public static final String VIEW_UPLOAD_EXCEL = "uploads/upload-excel";
+     public static final String VIEW_UPLOAD_ARCHIVE = "uploads/upload-archive";
+     public static final String VIEW_UPLOAD_ARCHIVE_FOLDER = "uploads/upload-archive-folder";
+     public static final String VIEW_UPLOAD_XML = "uploads/upload-xml";
      public static final String ATTR_TEMPLATES = "templates";
      public static final String ATTR_MESSAGE_BOX_LINES = "messageBoxLines";
      // Multipart field names
@@ -334,11 +334,48 @@ public class ControllerSettings {
      public static final String FIELD_ARCHIVE = "archive";
      public static final String FIELD_ARCHIVES = "archives";
      public static final String FIELD_XML = "xml";
+     public static final String FIELD_QUESTION_BANK = "questionBank";
+    public static final String FIELD_QUESTION_BANK_NAME = "questionBankName";
+    public static final String FIELD_QUESTION = "question";
+    public static final String FIELD_PASSWORD = "password";
+
+    // Shared names used by endpoint request parameters and path variables.
+    public static final String PARAM_STRATEGY = "strategy";
+    public static final String PARAM_TYPE = "type";
+    public static final String PARAM_TOPIC = "topic";
+    public static final String PARAM_COUNT = "count";
+    public static final String PARAM_QUESTIONS_PAGE = "questionsPage";
+    public static final String PARAM_ERRORS_PAGE = "errorsPage";
+    public static final String PARAM_AUTHORS_PAGE = "authorsPage";
+    public static final String PARAM_DUPLICATES_PAGE = "duplicatesPage";
+    public static final String PARAM_MC_PAGE = "mcPage";
+    public static final String PARAM_TF_PAGE = "tfPage";
+    public static final String PARAM_MODEL = "model";
+    public static final String PARAM_PRIMARY_QUESTION_ID = "primaryQuestionId";
+    public static final String PARAM_QUESTION_TYPE = "questionType";
+    public static final String PARAM_SEARCH = "search";
+    public static final String PARAM_ACTION = "action";
+    public static final String PARAM_DESCRIPTION = "description";
+    public static final String PARAM_ENABLED = "enabled";
+    public static final String PARAM_ROLE_ID = "roleId";
+    public static final String PARAM_PERMISSION_ID = "permissionId";
+    public static final String PATH_ID = "id";
+    public static final String PATH_COURSE_ID = "courseId";
+    public static final String PATH_COURSE_NAME = "courseName";
+    public static final String PATH_COURSE = "course";
+    public static final String PATH_AUTHOR_ID = "authorId";
+    public static final String PATH_AUTHOR_NAME = "authorName";
+    public static final String PATH_QUESTION_BANK_ID = "questionBankId";
+    public static final String PATH_JOB_ID = "jobId";
+    public static final String PATH_ROLE_ID = "roleId";
+    public static final String PATH_USER_ID = "userId";
+    public static final String PATH_PERMISSION_ID = "permissionId";
+    public static final String PATH_NAME = "name";
 
     public static final String UNKNOWN = "Unknown";
 
     // Errors
-    public static final String VIEW_ERROR_LIST = "error-list";
+    public static final String VIEW_ERROR_LIST = "errors/error-list";
     public static final String VIEW_REDIRECT_ERRORS = "redirect:/errors";
     public static final String API_ERRORS = "/errors";
     public static final String API_ERRORS_FILTER = "/errors/filter";
@@ -383,12 +420,48 @@ public class ControllerSettings {
     public static final String ATTR_DUPLICATES = "duplicates";
     public static final String ATTR_REGISTRATION_SUCCESS = "registrationSuccess";
     public static final String ATTR_REGISTRATION_MESSAGE = "registrationMessage";
+    public static final String ATTR_ALL_PERMISSIONS = "allPermissions";
+    public static final String ATTR_AUTHOR_SECTIONS_PAGINATION = "authorSectionsPagination";
+    public static final String ATTR_BACK_TO_QUESTION_BANKS_URL = "backToQuestionBanksUrl";
+    public static final String ATTR_EMAIL = "email";
+    public static final String ATTR_ERROR_PAGINATION_BY_QUESTION_BANK = "errorPaginationByQuestionBank";
+    public static final String ATTR_EXTENDED_DUPLICATE_PAGINATION = "extendedDuplicatePagination";
+    public static final String ATTR_EXTENDED_DUPLICATE_TOTALS = "extendedDuplicateTotals";
+    public static final String ATTR_EXTENDED_ERROR_PAGINATION = "extendedErrorPagination";
+    public static final String ATTR_EXTENDED_ERROR_TOTALS = "extendedErrorTotals";
+    public static final String ATTR_EXTENDED_MC_PAGINATION = "extendedMcPagination";
+    public static final String ATTR_EXTENDED_MC_TOTALS = "extendedMcTotals";
+    public static final String ATTR_EXTENDED_TF_PAGINATION = "extendedTfPagination";
+    public static final String ATTR_EXTENDED_TF_TOTALS = "extendedTfTotals";
+    public static final String ATTR_HISTORY_SAVED = "historySaved";
+    public static final String ATTR_QUESTION_BANK_AUTHOR_ERRORS = "questionBankAuthorErrors";
+    public static final String ATTR_QUESTION_BANK_ERRORS_PAGINATION = "questionBankErrorsPagination";
+    public static final String ATTR_QUESTION_BANK_MC_PAGINATION = "questionBankMcPagination";
+    public static final String ATTR_QUESTION_BANK_QUESTIONS_MC = "questionBankQuestionsMC";
+    public static final String ATTR_QUESTION_BANK_QUESTIONS_TF = "questionBankQuestionsTF";
+    public static final String ATTR_QUESTION_BANKS_ERROR = "questionBanksError";
+    public static final String ATTR_QUESTION_BANK_TF_PAGINATION = "questionBankTfPagination";
+    public static final String ATTR_QUESTION_PAGINATION_BY_QUESTION_BANK = "questionPaginationByQuestionBank";
+    public static final String ATTR_ROLE_PERMISSIONS = "rolePermissions";
+    public static final String ATTR_STORED_WEIGHT_ERRORS = "storedWeightErrors";
     public static final String ERROR_STATUS_OPEN = "OPEN";
     public static final String ERROR_STATUS_RESOLVED = "RESOLVED";
     public static final String DUPLICATE_STATUS_OPEN = "OPEN";
     public static final String DUPLICATE_STATUS_RESOLVED = "RESOLVED";
 
     // Permission constants
+    public static final String PERMISSION_READ_COURSE = "READ_COURSE";
+    public static final String PERMISSION_MODIFY_COURSE = "MODIFY_COURSE";
+    public static final String PERMISSION_READ_QUIZ = "READ_QUIZ";
+    public static final String PERMISSION_MODIFY_QUIZ = "MODIFY_QUIZ";
+    public static final String PERMISSION_READ_QUESTION = "READ_QUESTION";
+    public static final String PERMISSION_MODIFY_QUESTION = "MODIFY_QUESTION";
+    public static final String PERMISSION_READ_AUTHOR = "READ_AUTHOR";
+    public static final String PERMISSION_MODIFY_AUTHOR = "MODIFY_AUTHOR";
+    public static final String PERMISSION_UPLOAD_FILES = "UPLOAD_FILES";
+    public static final String PERMISSION_AI_TOOLS = "AI_TOOLS";
+    public static final String PERMISSION_VIEW_EXTENDED_STATISTICS = "VIEW_EXTENDED_STATISTICS";
+    public static final String PERMISSION_VIEW_QUESTION_DUPLICATES = "VIEW_QUESTION_DUPLICATES";
     public static final String PERMISSION_EXPORT_XML = "EXPORT_XML";
     public static final String PERMISSION_CLEAN_DATABASE = "CLEAN_DATABASE";
     public static final String PERMISSION_BACKUP_DATABASE = "BACKUP_DATABASE";
@@ -397,9 +470,6 @@ public class ControllerSettings {
     // Response keys and values
     public static final String KEY_ERROR = "error";
     public static final String KEY_TIMESTAMP = "timestamp";
-    public static final String STATUS_KEY = "status";
-    public static final String TIMESTAMP_KEY = "timestamp";
-    public static final String ERROR_KEY = "error";
     public static final String SERVICE_KEY = "service";
     public static final String UP = "UP";
     public static final String DOWN = "DOWN";

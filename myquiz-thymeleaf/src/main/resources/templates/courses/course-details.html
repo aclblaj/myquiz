@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Course Details</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <div class="list-page-header">
+        <div><h1 class="list-page-title">🎓 Course Details</h1><p class="ui-description">Course information and related question banks.</p></div>
+        <a th:href="@{/courses}" class="btn btn-outline">↩️ Back to Courses</a>
+    </div>
+
+    <div th:replace="~{fragments/feedback :: recompute-feedback(${message})}"></div>
+
+    <div th:if="${course != null}" class="form-container mt-3">
+        <h2>Course Information</h2>
+        <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="detail-table">
+            <tr><th scope="row">ID</th><td th:text="${course.id != null ? course.id : '-'}"></td></tr>
+            <tr><th scope="row">Course Name</th><td th:text="${course.course != null ? course.course : '-'}"></td></tr>
+            <tr><th scope="row">Description</th><td th:text="${course.description != null ? course.description : '-'}"></td></tr>
+            <tr><th scope="row">University Year</th><td th:text="${course.universityYear != null ? course.universityYear : '-'}"></td></tr>
+            <tr><th scope="row">Semester</th><td th:text="${course.semester != null ? course.semester : '-'}"></td></tr>
+        </table></div>
+
+        <h2>Sources</h2>
+        <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
+            <thead>
+            <tr>
+                <th scope="col">Course Question Bank</th>
+                <th scope="col">MC</th>
+                <th scope="col">TF</th>
+                <th scope="col">Total</th>
+                <th scope="col">Authors</th>
+                <th scope="col">Archive Import</th>
+                <th scope="col">Action</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:if="${course.sources == null or #lists.isEmpty(course.sources)}">
+                <td colspan="7">No source tuples found.</td>
+            </tr>
+            <tr th:if="${course.sources != null}" th:each="source : ${course.sources}">
+                <td th:text="${source.courseQuestionBank != null ? source.courseQuestionBank : '-'}"></td>
+                <td th:text="${source.mcQuestionsCount != null ? source.mcQuestionsCount : 0}"></td>
+                <td th:text="${source.tfQuestionsCount != null ? source.tfQuestionsCount : 0}"></td>
+                <td th:text="${source.totalQuestionsCount != null ? source.totalQuestionsCount : 0}"></td>
+                <td th:text="${source.authorsCount != null ? source.authorsCount : 0}"></td>
+                <td th:text="${source.archiveImport != null ? source.archiveImport : '-'}"></td>
+                <td>
+                    <a th:if="${source.questionBankId != null}"
+                       th:href="@{/question-banks/{id}(id=${source.questionBankId})}"
+                       class="btn btn-info"
+                       title="View">👁️ View</a>
+                    <a th:if="${source.questionBankId != null}"
+                       th:href="@{/question-banks/{id}/extended(id=${source.questionBankId})}"
+                       class="btn btn-info"
+                       title="Details">📋 Details</a>
+                    <span th:if="${source.questionBankId == null}">-</span>
+                </td>
+            </tr>
+            </tbody>
+        </table></div>
+
+        <div th:replace="~{fragments/actions/courses :: course-actions(${course}, ${course.id}, ${null}, ${null}, ${null}, 'form-actions', ${true})}"></div>
+
+    </div>
+
+    <div th:if="${course == null}" class="alert mt-3 ui-notice ui-notice-info" role="status">
+        <p>Course not found.</p>
+        <a th:href="@{'/courses'}" class="btn btn-outline">↩️ Back to Courses</a>
+    </div>
+</main>
+
+
+
+</body>
+</html>

@@ -1,13 +1,14 @@
 package com.unitbv.myquiz.app.upload.application.handler;
 
-import com.unitbv.myquiz.api.dto.ArchiveUploadResult;
+import com.unitbv.myquiz.api.dto.ArchiveUploadResultDto;
 import com.unitbv.myquiz.api.dto.CourseDto;
 import com.unitbv.myquiz.api.types.StudyYear;
 import com.unitbv.myquiz.app.entities.QuestionBank;
-import com.unitbv.myquiz.app.services.ArchiveImportService;
-import com.unitbv.myquiz.app.services.CourseService;
-import com.unitbv.myquiz.app.services.FileService;
-import com.unitbv.myquiz.app.services.QuestionService;
+import com.unitbv.myquiz.app.services.importing.ArchiveImportService;
+import com.unitbv.myquiz.app.services.course.CourseService;
+import com.unitbv.myquiz.app.services.importing.ExcelParsingService;
+import com.unitbv.myquiz.app.services.files.FileService;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankService;
 import com.unitbv.myquiz.app.upload.application.support.ArchiveProcessingSupport;
 import com.unitbv.myquiz.app.upload.application.support.UploadCourseLookupSupport;
 import com.unitbv.myquiz.app.upload.application.support.UploadNamingSupport;
@@ -24,35 +25,38 @@ import java.nio.file.Path;
 public class ArchiveUploadHandler {
     private static final Logger logger = LoggerFactory.getLogger(ArchiveUploadHandler.class);
 
-    private final QuestionService questionService;
+    private final ExcelParsingService excelParsingService;
     private final FileService fileService;
     private final CourseService courseService;
+    private final QuestionBankService questionBankService;
     private final ArchiveImportService archiveImportService;
     private final UploadCourseLookupSupport uploadCourseLookupSupport;
     private final ArchiveProcessingSupport archiveProcessingSupport;
     private final UploadNamingSupport uploadNamingSupport;
 
-    public ArchiveUploadHandler(QuestionService questionService,
+    public ArchiveUploadHandler(ExcelParsingService excelParsingService,
                                 FileService fileService,
                                 CourseService courseService,
+                                QuestionBankService questionBankService,
                                 ArchiveImportService archiveImportService,
                                 UploadCourseLookupSupport uploadCourseLookupSupport,
                                 ArchiveProcessingSupport archiveProcessingSupport,
                                 UploadNamingSupport uploadNamingSupport) {
-        this.questionService = questionService;
+        this.excelParsingService = excelParsingService;
         this.fileService = fileService;
         this.courseService = courseService;
+        this.questionBankService = questionBankService;
         this.archiveImportService = archiveImportService;
         this.uploadCourseLookupSupport = uploadCourseLookupSupport;
         this.archiveProcessingSupport = archiveProcessingSupport;
         this.uploadNamingSupport = uploadNamingSupport;
     }
 
-    public ArchiveUploadResult processArchiveUpload(MultipartFile archive, Long courseId, String questionBankName, StudyYear studyYear) throws IOException {
+    public ArchiveUploadResultDto processArchiveUpload(MultipartFile archive, Long courseId, String questionBankName, StudyYear studyYear) throws IOException {
         return processArchiveUpload(archive, courseId, questionBankName, studyYear, true);
     }
 
-    public ArchiveUploadResult processArchiveUpload(MultipartFile archive, Long courseId, String questionBankName, StudyYear studyYear,
+    public ArchiveUploadResultDto processArchiveUpload(MultipartFile archive, Long courseId, String questionBankName, StudyYear studyYear,
                                                     boolean persistArchiveImport) throws IOException {
 
         long startTime = System.currentTimeMillis();
@@ -80,7 +84,7 @@ public class ArchiveUploadHandler {
                 throw new IllegalArgumentException("Course not found for ID: " + courseId);
             }
 
-            ArchiveUploadResult uploadResult = processFilesFromArchiveOptimized(courseDto, questionBankName, studyYear, tempDir);
+            ArchiveUploadResultDto uploadResult = processFilesFromArchiveOptimized(courseDto, questionBankName, studyYear, tempDir);
 
             if (persistArchiveImport && archiveImportService != null) {
                 archiveImportService.saveArchiveImport(
@@ -104,7 +108,7 @@ public class ArchiveUploadHandler {
     }
 
     @Transactional
-    protected ArchiveUploadResult processFilesFromArchiveOptimized(CourseDto courseDto, String questionBankName, StudyYear studyYear, Path tempDir) {
+    protected ArchiveUploadResultDto processFilesFromArchiveOptimized(CourseDto courseDto, String questionBankName, StudyYear studyYear, Path tempDir) {
 
         long transactionStart = System.currentTimeMillis();
 
@@ -112,16 +116,16 @@ public class ArchiveUploadHandler {
         questionBank.setName(questionBankName);
         questionBank.setCourse(courseService.getOrCreateCourseEntity(courseDto.getCourse()));
         questionBank.setStudyYear(studyYear);
-        questionBank = questionService.saveQuestionBank(questionBank);
+        questionBank = questionBankService.saveQuestionBank(questionBank);
         logger.atInfo().addArgument(questionBank.getId()).log("QuestionBank created with ID: {}");
 
         long parseStart = System.currentTimeMillis();
-        int filesProcessed = questionService.parseExcelFilesFromFolder(questionBank, tempDir.toFile(), 0);
+        int filesProcessed = excelParsingService.parseExcelFilesFromFolder(questionBank, tempDir, 0);
         logger.atInfo().addArgument(filesProcessed).addArgument(System.currentTimeMillis() - parseStart).log("Parsed {} files in {}ms");
 
         logger.atInfo().addArgument(System.currentTimeMillis() - transactionStart).log("Transaction completed in {}ms");
 
-        return new ArchiveUploadResult(filesProcessed, questionBankName, questionBank.getId());
+        return new ArchiveUploadResultDto(filesProcessed, questionBankName, questionBank.getId());
     }
 
 

@@ -8,21 +8,21 @@
 <body>
 
 <!-- Error Table Fragment - Reusable for error-list and question-bank-extended-details -->
-<table th:fragment="error-table(errors, showActions)" class="styled-table">
+<div th:fragment="error-table(errors, showActions)" class="ui-table-scroll" tabindex="0" role="region" aria-label="Related records; scroll horizontally for more columns"><table class="styled-table">
     <thead>
         <tr>
-            <th>Question ID</th>
-            <th>Row</th>
-            <th>Type</th>
-            <th>Description</th>
-            <th>Author</th>
-            <th>Question Bank</th>
-            <th>Status</th>
-            <th th:if="${showActions}">Actions</th>
+            <th scope="col">Question ID</th>
+            <th scope="col">Row</th>
+            <th scope="col">Type</th>
+            <th scope="col">Description</th>
+            <th scope="col">Author</th>
+            <th scope="col">Question Bank</th>
+            <th scope="col">Status</th>
+            <th scope="col" th:if="${showActions}">Actions</th>
         </tr>
     </thead>
     <tbody>
-        <tr th:each="error : ${errors}" class="data-row" th:classappend="${error != null and error.status == T(com.unitbv.myquiz.api.settings.ControllerSettings).ERROR_STATUS_RESOLVED} ? 'resolved-row' : ''">
+        <tr th:if="${errors != null}" th:each="error : ${errors}" class="data-row" th:classappend="${error != null and error.status == T(com.unitbv.myquiz.api.settings.ControllerSettings).ERROR_STATUS_RESOLVED} ? 'resolved-row' : ''">
             <td>
                 <a th:if="${error != null and error.questionId != null}"
                    th:href="${backToErrorsUrl != null and !backToErrorsUrl.isBlank() ? '/questions/' + error.questionId + '?backUrl=' + #uris.escapeQueryParam(backToErrorsUrl) : '/questions/' + error.questionId}"
@@ -49,113 +49,110 @@
                 <span th:if="${error == null or error.status == null}" class="badge badge-status-open">OPEN</span>
             </td>
             <td th:if="${showActions}" class="action-cell">
-                <form method="post" th:action="@{/errors/{id}/resolve(id=${error.id})}" style="display: inline;" th:if="${error != null and error.id != null}">
+                <form method="post" th:action="@{/errors/{id}/resolve(id=${error.id})}" th:if="${error != null and error.id != null}" class="inline-form">
                     <input type="hidden" name="courseId" th:value="${selectedCourseId}" />
                     <input type="hidden" name="author" th:value="${selectedAuthor}" />
                     <input type="hidden" name="questionBankId" th:value="${selectedQuestionBankIdErrors}" />
                     <input type="hidden" name="page" th:value="${currentPage}" />
                     <input type="hidden" name="pageSize" th:value="${pageSize}" />
                     <button type="submit" class="btn btn-success btn-small"
-                            th:unless="${error.status == T(com.unitbv.myquiz.api.settings.ControllerSettings).ERROR_STATUS_RESOLVED}"
-                            onclick="return confirm('Mark this error as resolved?')">
+                            th:unless="${error.status == T(com.unitbv.myquiz.api.settings.ControllerSettings).ERROR_STATUS_RESOLVED}" data-confirm="Mark this error as resolved?">
                         ✔️ Resolve
                     </button>
                 </form>
-                <form method="post" th:action="@{/errors/{id}/delete(id=${error.id})}" style="display: inline;" th:if="${error != null and error.id != null}">
+                <form method="post" th:action="@{/errors/{id}/delete(id=${error.id})}" th:if="${error != null and error.id != null}" class="inline-form">
                     <input type="hidden" name="courseId" th:value="${selectedCourseId}" />
                     <input type="hidden" name="author" th:value="${selectedAuthor}" />
                     <input type="hidden" name="questionBankId" th:value="${selectedQuestionBankIdErrors}" />
                     <input type="hidden" name="page" th:value="${currentPage}" />
                     <input type="hidden" name="pageSize" th:value="${pageSize}" />
-                    <button type="submit" class="btn btn-delete btn-small"
-                            onclick="return confirm('Delete this error? This action cannot be undone.')">
+                    <button type="submit" class="btn btn-delete btn-small" data-confirm="Delete this error? This action cannot be undone.">
                         🗑️ Delete
                     </button>
                 </form>
             </td>
         </tr>
-        <tr th:if="${#lists.isEmpty(errors)}" class="empty-row">
+        <tr th:if="${errors == null || #lists.isEmpty(errors)}" class="empty-row">
             <td th:colspan="${showActions ? 8 : 7}" class="list-empty-message">No errors found for the selected criteria</td>
         </tr>
     </tbody>
-</table>
+</table></div>
 
 <!-- Duplicate Questions Table Fragment -->
-<table th:fragment="duplicate-table(duplicates, showSelection, showActions, backToQuestionsUrl, selectedCourseId, selectedQuestionBankId, selectedAuthorId, selectedType, currentPage, pageSize, primaryQuestionId)"
+<div th:fragment="duplicate-table(duplicates, showSelection, showActions, backToQuestionsUrl, selectedCourseId, selectedQuestionBankId, selectedAuthorId, selectedType, currentPage, pageSize, primaryQuestionId)" class="ui-table-scroll" tabindex="0" role="region" aria-label="Related records; scroll horizontally for more columns"><table
        class="styled-table">
     <thead>
     <tr>
-        <th th:if="${showSelection}" class="select-cell">Select</th>
-        <th>Question ID 1</th>
-        <th>Title 1</th>
-        <th>Answers Q1</th>
-        <th>Question ID 2</th>
-        <th>Title 2</th>
-        <th>Answers Q2</th>
-        <th>Status</th>
-        <th th:if="${showActions}">Actions</th>
+        <th scope="col" th:if="${showSelection}" class="select-cell">Select</th>
+        <th scope="col">Question ID 1</th>
+        <th scope="col">Title 1</th>
+        <th scope="col">Answers Q1</th>
+        <th scope="col">Question ID 2</th>
+        <th scope="col">Title 2</th>
+        <th scope="col">Answers Q2</th>
+        <th scope="col">Status</th>
+        <th scope="col" th:if="${showActions}">Actions</th>
     </tr>
     </thead>
     <tbody>
-    <tr th:each="duplicate : ${duplicates}" class="data-row"
+    <tr th:if="${duplicates != null}" th:each="duplicate : ${duplicates}" class="data-row"
         th:classappend="${duplicate != null and duplicate.status == T(com.unitbv.myquiz.api.settings.ControllerSettings).DUPLICATE_STATUS_RESOLVED} ? 'resolved-row' : ''">
         <td th:if="${showSelection}" class="select-cell">
             <input type="checkbox" name="duplicateQuestionIds" th:value="${duplicate.questionId}" />
         </td>
         <td>
-            <a th:if="${duplicate.question1Id != null}"
+            <a th:if="${duplicate != null and duplicate.question1Id != null}"
                th:href="@{/questions/{id}(id=${duplicate.question1Id})}"
                class="btn btn-info btn-small"
                th:text="${duplicate.question1Id}"></a>
-            <span th:if="${duplicate.question1Id == null}">—</span>
+            <span th:if="${duplicate == null or duplicate.question1Id == null}">—</span>
         </td>
-        <td th:text="${duplicate.question1Title != null ? duplicate.question1Title : '-'}"></td>
-        <td class="text-cell" th:if="${duplicate.type1 == T(com.unitbv.myquiz.api.types.QuestionType).MULTICHOICE}">
+        <td th:text="${duplicate != null and duplicate.question1Title != null ? duplicate.question1Title : '-'}"></td>
+        <td class="text-cell" th:if="${duplicate != null and duplicate.type1 == T(com.unitbv.myquiz.api.types.QuestionType).MULTICHOICE}">
             <div><span>1. </span><span th:text="${duplicate.response1Q1}"></span></div>
             <div><span>2. </span><span th:text="${duplicate.response2Q1}"></span></div>
             <div><span>3. </span><span th:text="${duplicate.response3Q1}"></span></div>
             <div><span>4. </span><span th:text="${duplicate.response4Q1}"></span></div>
         </td>
-        <td class="text-cell" th:if="${duplicate.type1 != T(com.unitbv.myquiz.api.types.QuestionType).MULTICHOICE}">
-            <span th:text="${duplicate.response1Q1}"></span> (TRUE/FALSE)
+        <td class="text-cell" th:if="${duplicate != null and duplicate.type1 != T(com.unitbv.myquiz.api.types.QuestionType).MULTICHOICE}">
+            <span th:text="${duplicate != null ? duplicate.response1Q1 : '-'}"></span> (TRUE/FALSE)
         </td>
         <td>
-            <a th:if="${duplicate.question2Id != null}"
+            <a th:if="${duplicate != null and duplicate.question2Id != null}"
                th:href="@{/questions/{id}(id=${duplicate.question2Id})}"
                class="btn btn-info btn-small"
                th:text="${duplicate.question2Id}"></a>
-            <span th:if="${duplicate.question2Id == null}">—</span>
+            <span th:if="${duplicate == null or duplicate.question2Id == null}">—</span>
         </td>
-        <td th:text="${duplicate.question2Title != null ? duplicate.question2Title : '-'}"></td>
-        <td class="text-cell" th:if="${duplicate.type2 == T(com.unitbv.myquiz.api.types.QuestionType).MULTICHOICE}">
+        <td th:text="${duplicate != null and duplicate.question2Title != null ? duplicate.question2Title : '-'}"></td>
+        <td class="text-cell" th:if="${duplicate != null and duplicate.type2 == T(com.unitbv.myquiz.api.types.QuestionType).MULTICHOICE}">
             <div><span>1. </span><span th:text="${duplicate.response1Q2}"></span></div>
             <div><span>2. </span><span th:text="${duplicate.response2Q2}"></span></div>
             <div><span>3. </span><span th:text="${duplicate.response3Q2}"></span></div>
             <div><span>4. </span><span th:text="${duplicate.response4Q2}"></span></div>
         </td>
-        <td class="text-cell" th:if="${duplicate.type2 != T(com.unitbv.myquiz.api.types.QuestionType).MULTICHOICE}">
-            <span th:text="${duplicate.response1Q2}"></span> (TRUE/FALSE)
+        <td class="text-cell" th:if="${duplicate != null and duplicate.type2 != T(com.unitbv.myquiz.api.types.QuestionType).MULTICHOICE}">
+            <span th:text="${duplicate != null ? duplicate.response1Q2 : '-'}"></span> (TRUE/FALSE)
         </td>
         <td>
-            <span th:if="${duplicate.status == T(com.unitbv.myquiz.api.settings.ControllerSettings).DUPLICATE_STATUS_OPEN}" class="badge badge-status-open">OPEN</span>
-            <span th:if="${duplicate.status == T(com.unitbv.myquiz.api.settings.ControllerSettings).DUPLICATE_STATUS_RESOLVED}" class="badge badge-status-resolved">RESOLVED</span>
-            <span th:if="${duplicate.status == null}" class="badge badge-status-open">OPEN</span>
+            <span th:if="${duplicate != null and duplicate.status == T(com.unitbv.myquiz.api.settings.ControllerSettings).DUPLICATE_STATUS_OPEN}" class="badge badge-status-open">OPEN</span>
+            <span th:if="${duplicate != null and duplicate.status == T(com.unitbv.myquiz.api.settings.ControllerSettings).DUPLICATE_STATUS_RESOLVED}" class="badge badge-status-resolved">RESOLVED</span>
+            <span th:if="${duplicate == null or duplicate.status == null}" class="badge badge-status-open">OPEN</span>
         </td>
 
         <td th:if="${showActions}" class="action-cell">
             <button type="submit"
-                    th:if="${duplicate.status != T(com.unitbv.myquiz.api.settings.ControllerSettings).DUPLICATE_STATUS_RESOLVED}"
+                    th:if="${duplicate != null and duplicate.status != T(com.unitbv.myquiz.api.settings.ControllerSettings).DUPLICATE_STATUS_RESOLVED}"
                     th:formaction="@{/duplicates/{id}/mark-resolved(id=${duplicate.id})}"
                     formmethod="post"
-                    class="btn btn-success btn-small"
-                    onclick="return confirm('Mark this duplicate pair as resolved (it will remain linked, just flagged as reviewed)?')">✔️ Resolve</button>
+                    class="btn btn-success btn-small" data-confirm="Mark this duplicate pair as resolved (it will remain linked, just flagged as reviewed)?">✔️ Resolve</button>
         </td>
     </tr>
-    <tr th:if="${#lists.isEmpty(duplicates)}" class="empty-row">
+    <tr th:if="${duplicates == null || #lists.isEmpty(duplicates)}" class="empty-row">
         <td th:colspan="${7 + (showSelection ? 1 : 0) + (showActions ? 1 : 0)}" class="list-empty-message">No duplicate questions found</td>
     </tr>
     </tbody>
-</table>
+</table></div>
 
 </body>
 </html>

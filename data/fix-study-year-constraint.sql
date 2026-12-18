@@ -18,15 +18,17 @@ ALTER TABLE question_bank ADD CONSTRAINT question_bank_study_year_check
         'Y2020_2021',
         'Y2021_2022',
         'Y2022_2023',
+        'Y2023_2024',
         'Y2024_2025',
         'Y2025_2026',
-        'Y2026_2027'
+        'Y2026_2027',
+        'Y2027_2028'
     ));
 
 -- Verify
 DO $$
 BEGIN
     RAISE NOTICE 'question_bank_study_year_check constraint updated successfully.';
-    RAISE NOTICE 'Allowed values: Y2020_2021, Y2021_2022, Y2022_2023, Y2024_2025, Y2025_2026, Y2026_2027';
+    RAISE NOTICE 'Allowed values: Y2020_2021, Y2021_2022, Y2022_2023, Y2023_2024, Y2024_2025, Y2025_2026, Y2026_2027, Y2027_2028';
 END $$;
 

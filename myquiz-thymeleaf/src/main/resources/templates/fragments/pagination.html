@@ -11,30 +11,22 @@
 </th:block>
 
 <th:block th:fragment="controls(pagination, label)">
-    <div class="pagination-controls" th:if="${pagination != null && pagination.hasPages()}">
-        <div class="list-pagination-row">
-            <a th:if="${pagination.hasPrevious()}" th:href="${pagination.firstUrl}"
-               class="btn btn-outline">⏮️ First</a>
-            <span th:unless="${pagination.hasPrevious()}" class="btn btn-outline disabled">⏮️ First</span>
-
+    <div th:if="${pagination != null}" class="ui-pagination">
+        <span>Showing <strong th:text="${pagination.firstElement()}">0</strong>–<strong th:text="${pagination.lastElement()}">0</strong> of <strong th:text="${pagination.totalElements}">0</strong> <span th:text="${label}">records</span></span>
+        <nav th:if="${pagination.hasPages()}" class="ui-pagination-links" th:attr="aria-label=${label + ' pagination'}">
             <a th:if="${pagination.hasPrevious()}" th:href="${pagination.previousUrl}"
-               class="btn btn-outline">◀️ Previous</a>
-            <span th:unless="${pagination.hasPrevious()}" class="btn btn-outline disabled">◀️ Previous</span>
-
-            <span class="list-page-indicator">Page <span th:text="${pagination.page}"></span>
+               class="btn btn-outline" rel="prev">‹ Previous</a>
+            <span th:unless="${pagination.hasPrevious()}" class="btn btn-outline disabled" aria-disabled="true">‹ Previous</span>
+            <span class="list-page-indicator" aria-current="page">Page <span th:text="${pagination.page}"></span>
                 of <span th:text="${pagination.totalPages}"></span></span>
-
             <a th:if="${pagination.hasNext()}" th:href="${pagination.nextUrl}"
-               class="btn btn-outline">▶️ Next</a>
-            <span th:unless="${pagination.hasNext()}" class="btn btn-outline disabled">▶️ Next</span>
-
-            <a th:if="${pagination.hasNext()}" th:href="${pagination.lastUrl}"
-               class="btn btn-outline">⏭️ Last</a>
-            <span th:unless="${pagination.hasNext()}" class="btn btn-outline disabled">⏭️ Last</span>
-        </div>
-    </div>
-    <div class="total-elements" th:if="${pagination != null}">
-        Total: <span th:text="${pagination.totalElements}"></span> <span th:text="${label}"></span> found
+               class="btn btn-outline" rel="next">Next ›</a>
+            <span th:unless="${pagination.hasNext()}" class="btn btn-outline disabled" aria-disabled="true">Next ›</span>
+            <details class="ui-actions-menu"><summary>Jump to boundary</summary><div class="ui-actions-body">
+                <a th:if="${pagination.hasPrevious()}" th:href="${pagination.firstUrl}" class="btn btn-outline">First page</a>
+                <a th:if="${pagination.hasNext()}" th:href="${pagination.lastUrl}" class="btn btn-outline">Last page</a>
+            </div></details>
+        </nav>
     </div>
 </th:block>
 

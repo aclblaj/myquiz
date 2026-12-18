@@ -15,4 +15,20 @@ public class InputParameters {
         this.questionBank = questionBank;
         this.studyYear = studyYear;
     }
+
+    public String getDirPath() {
+        return dirPath;
+    }
+
+    public String getCourse() {
+        return course;
+    }
+
+    public String getQuestionBank() {
+        return questionBank;
+    }
+
+    public StudyYear getStudyYear() {
+        return studyYear;
+    }
 }

@@ -1,8 +1,8 @@
 package com.unitbv.myquiz.app.upload.domain.policy;
 
-import com.unitbv.myquiz.api.dto.AuthorInfo;
+import com.unitbv.myquiz.api.dto.AuthorSummaryDto;
 import com.unitbv.myquiz.app.entities.Author;
-import com.unitbv.myquiz.app.services.AuthorService;
+import com.unitbv.myquiz.app.services.author.AuthorService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -23,7 +23,7 @@ public class UploadAuthorResolutionPolicy {
 
     public Map<String, Author> loadAuthorCacheByInitials() {
         Map<String, Author> authorsByInitials = new HashMap<>();
-        for (AuthorInfo authorInfo : authorService.getAllAuthorsBasic()) {
+        for (AuthorSummaryDto authorInfo : authorService.getAllAuthorsBasic()) {
             if (authorInfo.getId() == null || authorInfo.getInitials() == null || authorInfo.getInitials().isBlank()) {
                 continue;
             }

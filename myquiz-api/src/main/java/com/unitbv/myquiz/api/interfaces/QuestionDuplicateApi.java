@@ -1,5 +1,7 @@
 package com.unitbv.myquiz.api.interfaces;
 
+import com.unitbv.myquiz.api.settings.ControllerSettings;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -20,5 +22,5 @@ public interface QuestionDuplicateApi {
             }
     )
     @PutMapping("/{id}/resolve")
-    ResponseEntity<Void> resolveDuplicate(@PathVariable Long id);
+    ResponseEntity<Void> resolveDuplicate(@PathVariable(ControllerSettings.PATH_ID) Long id);
 }

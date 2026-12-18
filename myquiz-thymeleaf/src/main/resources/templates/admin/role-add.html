@@ -6,43 +6,42 @@
     <title>Add New Role - MyQuiz</title>
     <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
 </head>
-<body>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
     <div th:insert="~{fragments/navigation::menu}"></div>
 
-    <div class="container">
-        <h1>Add New Role</h1>
+    <main id="main-content" class="container mt-3 ui-content">
+        <header th:replace="~{fragments/ui :: page-header('➕ Add New Role', 'Create a role, then assign its permissions.')}"></header>
 
-        <div th:if="${!menuPermissions['canManageRoles']}" class="error-message">
+        <div th:if="${menuPermissions != null and !menuPermissions['canManageRoles']}" class="alert mt-3 ui-notice ui-notice-info" role="status">
             You do not have permission to manage roles.
         </div>
 
-        <div th:if="${param.error}" class="error-message">
-            <p th:text="${param.error}">Error creating role</p>
-        </div>
+        <div th:if="${param.error}" class="alert mt-3 ui-notice ui-notice-error" th:text="${param.error}" role="status">Error creating role</div>
 
-        <div th:if="${menuPermissions['canManageRoles']}" class="form-container">
-            <h3>New Role</h3>
+        <div th:if="${menuPermissions == null or menuPermissions['canManageRoles']}" class="form-container mt-3">
+            <h2>New Role</h2>
             <form th:action="@{/admin/roles/new}" method="post" class="form-grid">
                 <div class="form-group">
                     <label for="name" class="form-label">Role Name *</label>
-                    <input type="text" id="name" name="name" required class="form-input"
+                    <input type="text" id="name" name="name" th:value="${submittedRoleName}" required class="form-input"
                            placeholder="e.g., CONTENT_EDITOR" maxlength="50">
-                    <small style="color:#6b7280;">Use uppercase with underscores (e.g., MY_CUSTOM_ROLE)</small>
+                    <small class="u-color-6b7280">Use uppercase with underscores (e.g., MY_CUSTOM_ROLE)</small>
                 </div>
                 <div class="form-group">
                     <label for="description" class="form-label">Description *</label>
-                    <textarea id="description" name="description" required class="form-textarea"
+                    <textarea id="description" name="description" th:text="${submittedRoleDescription}" required class="form-textarea"
                               placeholder="Brief description of this role's purpose" rows="3" maxlength="255"></textarea>
                 </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-new">➕ Create Role</button>
+                <div class="form-actions mt-3">
+                    <button type="submit" class="btn btn-primary">➕ Create Role</button>
                     <a th:href="@{/admin/roles}" class="btn btn-outline">✖️ Cancel</a>
                 </div>
             </form>
         </div>
 
-        <div class="info-box">
-            <h3>ℹ️ Role Creation Guidelines</h3>
+        <div class="card mt-3">
+            <h2>ℹ️ Role Creation Guidelines</h2>
             <ul>
                 <li>Role names should be in UPPERCASE with underscores</li>
                 <li>Choose descriptive names that reflect the role's purpose</li>
@@ -50,6 +49,6 @@
                 <li>Roles can be assigned to multiple users</li>
             </ul>
         </div>
-    </div>
+    </main>
 </body>
 </html>

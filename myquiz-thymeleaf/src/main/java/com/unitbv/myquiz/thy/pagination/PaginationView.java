@@ -49,4 +49,12 @@ public record PaginationView(
     public boolean hasNext() {
         return page < totalPages;
     }
+
+    public long firstElement() {
+        return totalElements == 0 ? 0 : ((long) page - 1) * pageSize + 1;
+    }
+
+    public long lastElement() {
+        return totalElements == 0 ? 0 : Math.min((long) page * pageSize, totalElements);
+    }
 }

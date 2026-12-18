@@ -67,7 +67,7 @@ public class QuestionDuplicateDto {
 
     private String questionBankName;
 
-    private AuthorInfo author;
+    private AuthorSummaryDto author;
 
     private Integer row;
 

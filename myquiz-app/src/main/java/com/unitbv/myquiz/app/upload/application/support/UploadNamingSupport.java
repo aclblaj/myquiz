@@ -1,7 +1,7 @@
 package com.unitbv.myquiz.app.upload.application.support;
 
 import com.unitbv.myquiz.api.dto.CourseDto;
-import com.unitbv.myquiz.app.services.FileService;
+import com.unitbv.myquiz.app.services.files.FileService;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 

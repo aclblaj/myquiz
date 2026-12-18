@@ -2,7 +2,9 @@ package com.unitbv.myquiz.app.controller;
 
 import com.unitbv.myquiz.api.interfaces.DataCleanupApi;
 import com.unitbv.myquiz.api.settings.ControllerSettings;
-import com.unitbv.myquiz.app.services.DataCleanupService;
+import com.unitbv.myquiz.app.exception.ApiException;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
+import com.unitbv.myquiz.app.services.admin.DataCleanupService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,68 +39,45 @@ public class DataCleanupController implements DataCleanupApi {
     @Override
     public ResponseEntity<Void> deleteAllData() {
         if (!hasPermission(ControllerSettings.PERMISSION_CLEAN_DATABASE)) {
-            return ResponseEntity.status(403).build();
+            throw new ApiException(ApiErrorCode.ACCESS_DENIED, "CLEAN_DATABASE permission required");
         }
         log.info("DELETE /api/data/deleteall - Deleting all questionBanks data");
-        try {
-            dataCleanupService.deleteAllDataExceptUsersRolesPermissions();
-            log.info("All questionBanks data deleted successfully");
-            return ResponseEntity.noContent().build();
-        } catch (Exception e) {
-            log.error("Error deleting all data: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().build();
-        }
+        dataCleanupService.deleteAllDataExceptUsersRolesPermissions();
+        log.info("All questionBanks data deleted successfully");
+        return ResponseEntity.noContent().build();
     }
 
     @Override
     public ResponseEntity<Map<String, Long>> getStatistics() {
         log.info("GET /api/data/statistics - Getting database statistics");
-        try {
-            Map<String, Long> statistics = dataCleanupService.getDataStatistics();
-            log.info("Statistics retrieved successfully: {}", statistics.keySet());
-            return ResponseEntity.ok(statistics);
-        } catch (Exception e) {
-            log.error("Error getting statistics: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().build();
-        }
+        Map<String, Long> statistics = dataCleanupService.getDataStatistics();
+        log.info("Statistics retrieved successfully: {}", statistics.keySet());
+        return ResponseEntity.ok(statistics);
     }
 
     @Override
     public ResponseEntity<byte[]> exportSqlBackup() {
         if (!hasPermission(ControllerSettings.PERMISSION_BACKUP_DATABASE)) {
-            return ResponseEntity.status(403).build();
+            throw new ApiException(ApiErrorCode.ACCESS_DENIED, "BACKUP_DATABASE permission required");
         }
 
         log.info("GET /api/data/export-sql - Exporting SQL backup for non-auth data");
-        try {
-            String sql = dataCleanupService.exportNonAuthDataAsSql();
-            String timestamp = OffsetDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
-            String fileName = "myQuestionBanks_backup_" + timestamp + ".sql";
+        String sql = dataCleanupService.exportNonAuthDataAsSql();
+        String timestamp = OffsetDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+        String fileName = "myQuestionBanks_backup_" + timestamp + ".sql";
 
-            return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM).header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + fileName).body(sql.getBytes(StandardCharsets.UTF_8));
-        } catch (Exception e) {
-            log.error("Error exporting SQL backup: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().build();
-        }
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM).header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + fileName).body(sql.getBytes(StandardCharsets.UTF_8));
     }
 
     @Override
     public ResponseEntity<String> importSqlBackup(MultipartFile file) {
         if (!hasPermission(ControllerSettings.PERMISSION_RESTORE_DATABASE)) {
-            return ResponseEntity.status(403).body("Access denied");
+            throw new ApiException(ApiErrorCode.ACCESS_DENIED, "RESTORE_DATABASE permission required");
         }
 
         log.info("POST /api/data/import-sql - Importing SQL backup");
-        try {
-            dataCleanupService.importNonAuthDataFromSql(file);
-            return ResponseEntity.ok("SQL backup imported successfully");
-        } catch (IllegalArgumentException e) {
-            log.warn("Invalid SQL import request: {}", e.getMessage());
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            log.error("Error importing SQL backup: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body("Failed to import SQL backup");
-        }
+        dataCleanupService.importNonAuthDataFromSql(file);
+        return ResponseEntity.ok("SQL backup imported successfully");
     }
 
     private boolean hasPermission(String permission) {

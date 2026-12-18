@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Native course actions: disclosure and submission also work without JavaScript. -->
+<div th:fragment="course-actions(course, selectedCourse, selectedYear, currentPage, pageSize, containerClass, showDetails)" th:class="${containerClass}">
+ <a th:if="${!showDetails}" th:href="@{/courses/{id}(id=${course.id})}" class="btn btn-outline">View</a>
+ <a th:if="${menuPermissions == null or menuPermissions['canModifyCourse']}" th:href="@{/courses/edit/{id}(id=${course.id},selectedCourseId=${selectedCourse},selectedYear=${selectedYear},page=${currentPage},pageSize=${pageSize})}" class="btn btn-edit">Edit</a>
+ <a th:if="${showDetails}" th:href="@{/question-banks/course/id/{id}(id=${course.id})}" class="btn btn-outline">Question banks</a>
+ <details class="ui-actions-menu" th:if="${menuPermissions == null or menuPermissions['canModifyCourse'] or menuPermissions['canModifyQuestion'] or menuPermissions['canExportXml']}"><summary class="ui-actions-trigger"><span aria-hidden="true">⚙️</span> Course actions <span class="ui-actions-caret" aria-hidden="true">▾</span></summary><div class="ui-actions-body">
+  <a th:if="${menuPermissions == null or menuPermissions['canExportXml']}" th:href="@{/courses/{id}/export-xml(id=${course.id})}" class="btn btn-export-xml" target="_blank" rel="noopener noreferrer">Export XML</a>
+  <details class="ui-confirm" th:if="${menuPermissions == null or menuPermissions['canModifyQuestion']}"><summary>Recompute duplicates</summary><p>Recompute duplicates for <strong th:text="${course.course}"></strong>? Existing duplicate links will be removed first. Close this section to cancel.</p>
+   <form th:action="@{/courses/{id}/recompute-duplicates(id=${course.id})}" method="post"><input type="hidden" name="selectedCourseId" th:value="${selectedCourse}"><input type="hidden" name="selectedYear" th:value="${selectedYear}"><input type="hidden" name="page" th:value="${currentPage}"><input type="hidden" name="pageSize" th:value="${pageSize}"><button type="submit" class="btn btn-outline">Confirm recompute</button></form>
+  </details>
+  <details class="ui-confirm ui-action-divider" th:if="${menuPermissions == null or menuPermissions['canModifyQuestion']}"><summary>Delete exact duplicates</summary><p>Permanently delete exact duplicate questions (matching title and answers) from <strong th:text="${course.course}"></strong>, keeping one instance of each unique question? This cannot be undone. Close this section to cancel.</p>
+   <form th:action="@{/courses/{id}/delete-duplicate-questions(id=${course.id})}" method="post"><input type="hidden" name="selectedCourseId" th:value="${selectedCourse}"><input type="hidden" name="selectedYear" th:value="${selectedYear}"><input type="hidden" name="page" th:value="${currentPage}"><input type="hidden" name="pageSize" th:value="${pageSize}"><button type="submit" class="btn btn-delete">Confirm duplicate deletion</button></form>
+  </details>
+  <details class="ui-confirm ui-action-divider" th:if="${menuPermissions == null or menuPermissions['canModifyCourse']}"><summary>Delete course</summary><p>Delete <strong th:text="${course.course}"></strong> and all associated question banks and questions? This cannot be undone. Close this section to cancel.</p>
+   <form th:action="@{/courses/{id}/delete(id=${course.id})}" method="post"><input type="hidden" name="selectedCourseId" th:value="${selectedCourse}"><input type="hidden" name="selectedYear" th:value="${selectedYear}"><input type="hidden" name="page" th:value="${currentPage}"><input type="hidden" name="pageSize" th:value="${pageSize}"><button type="submit" class="btn btn-delete">Confirm course deletion</button></form>
+  </details>
+ </div></details>
+</div>
+</body>
+</html>

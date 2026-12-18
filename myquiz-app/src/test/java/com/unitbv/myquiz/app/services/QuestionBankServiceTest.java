@@ -1,5 +1,7 @@
 package com.unitbv.myquiz.app.services;
 
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankService;
+
 import com.unitbv.myquiz.api.dto.AuthorDto;
 import com.unitbv.myquiz.api.dto.QuestionBankDto;
 import com.unitbv.myquiz.api.dto.QuestionBankExportAuthorSectionDto;
@@ -12,6 +14,8 @@ import com.unitbv.myquiz.app.entities.QuestionBank;
 import com.unitbv.myquiz.app.entities.QuestionBankAuthor;
 import com.unitbv.myquiz.app.entities.QuestionDuplicate;
 import com.unitbv.myquiz.app.entities.QuestionError;
+import com.unitbv.myquiz.app.exception.ApiException;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
 import com.unitbv.myquiz.app.repositories.QuestionBankRepository;
 import com.unitbv.myquiz.app.repositories.QuestionDuplicateRepository;
 import com.unitbv.myquiz.app.repositories.QuestionErrorRepository;
@@ -40,13 +44,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Integration tests for QuestionBankService.getQuestionBankById() method.
  * <p>
  * Prerequisites:
- * - Docker PostgreSQL container running (from docker-compose.yml)
+ * - Docker PostgreSQL container running (from infrastructure/docker/docker-compose.yml)
  * - Database exposed on localhost:5433
  * - Database name: myquiz
  * - Username: myquiz_user
  * - Password: myquiz_password
  * <p>
- * To start the database: docker-compose up postgres -d
+ * To start the database: docker compose -f infrastructure/docker/docker-compose.yml up postgres -d
  */
 @SpringBootTest
 @TestPropertySource(locations = "classpath:application.properties")
@@ -229,21 +233,22 @@ class QuestionBankServiceTest {
     }
 
     /**
-     * Test 5: Null ID should throw IllegalArgumentException
+     * Test 5: Null ID should throw a public invalid-argument exception
      * Validates input validation for null ID parameter
      */
     @Test
     void testgetQuestionBankById_WithNullId() {
         log.info("Starting test: getQuestionBankById with null ID");
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> questionBankService.getQuestionBankById(null), "Should throw IllegalArgumentException for null ID");
+        ApiException exception = assertThrows(ApiException.class, () -> questionBankService.getQuestionBankById(null), "Should reject null ID");
 
+        assertEquals(ApiErrorCode.INVALID_ARGUMENT, exception.getErrorCode());
         assertTrue(exception.getMessage().contains("cannot be null"), "Exception message should indicate null ID");
         log.info("Test passed: getQuestionBankById correctly rejected null ID with message: {}", exception.getMessage());
     }
 
     /**
-     * Test 6: Non-existent question bank ID should throw IllegalArgumentException
+     * Test 6: Non-existent question bank ID should throw a typed not-found exception
      * Validates that a 404-like scenario is handled correctly
      */
     @Test
@@ -252,11 +257,12 @@ class QuestionBankServiceTest {
 
         Long nonExistentId = 99999L;
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> questionBankService.getQuestionBankById(nonExistentId),
-                "Should throw IllegalArgumentException for non-existent question bank"
+        ApiException exception = assertThrows(
+                ApiException.class, () -> questionBankService.getQuestionBankById(nonExistentId),
+                "Should reject a non-existent question bank"
         );
 
+        assertEquals(ApiErrorCode.QUESTION_BANK_NOT_FOUND, exception.getErrorCode());
         assertTrue(exception.getMessage().contains("not found"), "Exception message should indicate question bank not found");
         assertTrue(exception.getMessage().contains(nonExistentId.toString()), "Exception message should include the question bank ID");
         log.info("Test passed: getQuestionBankById correctly threw exception for non-existent ID: {}", exception.getMessage());
@@ -518,7 +524,8 @@ class QuestionBankServiceTest {
 
     @Test
     void getQuestionBankByIdRejectsMissingQuestionBank() {
-        assertThrows(IllegalArgumentException.class, () -> questionBankService.getQuestionBankById(-1L));
+        ApiException exception = assertThrows(ApiException.class, () -> questionBankService.getQuestionBankById(-1L));
+        assertEquals(ApiErrorCode.QUESTION_BANK_NOT_FOUND, exception.getErrorCode());
     }
 
     @Test

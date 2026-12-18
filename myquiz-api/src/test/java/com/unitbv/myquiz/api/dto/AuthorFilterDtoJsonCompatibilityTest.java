@@ -38,7 +38,7 @@ class AuthorFilterResponseDtoJsonCompatibilityTest {
     @Test
     void serializesBothNewAndLegacyAuthorCollectionPropertyNames() throws Exception {
         AuthorFilterResponseDto dto = new AuthorFilterResponseDto();
-        dto.setAuthorOptions(java.util.List.of(new AuthorInfo(30L, "Carol", null)));
+        dto.setAuthorOptions(java.util.List.of(new AuthorSummaryDto(30L, "Carol", null)));
 
         String json = objectMapper.writeValueAsString(dto);
 

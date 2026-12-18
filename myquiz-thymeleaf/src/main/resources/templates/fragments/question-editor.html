@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="content(prefix)" class="ui-editor-section" aria-labelledby="content-heading">
+    <h2 id="content-heading">1. Question content</h2>
+    <div class="form-group">
+        <label th:for="${prefix + 'title'}" class="form-label">Question title <span class="ui-muted">(optional)</span></label>
+        <input type="text" th:id="${prefix + 'title'}" th:field="*{title}" class="form-input" placeholder="Enter question title">
+    </div>
+    <div class="form-group">
+        <label th:for="${prefix + 'text'}" class="form-label">Question text <span class="ui-muted">(required)</span></label>
+        <textarea th:id="${prefix + 'text'}" th:field="*{text}" required maxlength="1000" rows="6" class="form-textarea" th:attr="aria-describedby=${prefix + 'text-help'}"></textarea>
+        <p class="ui-form-errors" th:if="${#fields.hasErrors('text')}" th:errors="*{text}" role="alert"></p>
+        <small th:id="${prefix + 'text-help'}" class="ui-help">Maximum 1000 characters. Plain text is preserved.</small>
+    </div>
+</section>
+<section th:fragment="reference(prefix)" class="ui-editor-section" aria-labelledby="reference-heading">
+    <h2 id="reference-heading">3. Answer reference</h2>
+    <label th:for="${prefix + 'answerReferenceText'}" class="form-label">Reference or justification <span class="ui-muted">(optional)</span></label>
+    <textarea th:id="${prefix + 'answerReferenceText'}" th:field="*{answerReferenceText}" maxlength="2000" rows="4" class="form-textarea" th:attr="aria-describedby=${prefix + 'reference-help'}"></textarea>
+    <p class="ui-form-errors" th:if="${#fields.hasErrors('answerReferenceText')}" th:errors="*{answerReferenceText}" role="alert"></p>
+    <small th:id="${prefix + 'reference-help'}" class="ui-help">Use a source or explanation to justify the answer. Maximum 2000 characters.</small>
+</section>
+<aside th:fragment="metadata(prefix, questionBanks)" class="ui-editor-section" aria-labelledby="metadata-heading">
+    <h2 id="metadata-heading">4. Context &amp; author</h2>
+    <p th:if="${questionBanksError != null}" class="ui-notice ui-notice-error" role="alert" th:text="${questionBanksError}"></p>
+    <div class="form-group">
+        <label th:for="${prefix + 'questionBankId'}" class="form-label">Existing question bank</label>
+        <select th:id="${prefix + 'questionBankId'}" th:field="*{questionBankId}" class="form-select" data-editor-bank="true" aria-describedby="bank-help">
+            <option value="">-- Keep current / use course + questionBank name --</option>
+            <option th:if="${questionBanksError != null and question.questionBankId != null}" th:value="${question.questionBankId}" th:text="${'Current bank #' + question.questionBankId + ' (options unavailable)'}"></option>
+            <option th:each="bank : ${questionBanks}" th:value="${bank.id}" th:text="${bank.name + ' (' + bank.course + ')'}"
+                    th:attr="data-course=${bank.course},data-question-bank-name=${bank.name}"></option>
+        </select>
+        <small id="bank-help" class="ui-help">Selecting an existing bank determines the course and bank used when saving. Leave empty to use the names below.</small>
+    </div>
+    <div class="form-group">
+        <label th:for="${prefix + 'course'}" class="form-label">Course name</label>
+        <input type="text" th:id="${prefix + 'course'}" th:field="*{course}" class="form-input" data-editor-course="true">
+    </div>
+    <div class="form-group">
+        <label th:for="${prefix + 'questionBankName'}" class="form-label">Question bank name</label>
+        <input type="text" th:id="${prefix + 'questionBankName'}" th:field="*{questionBankName}" class="form-input" data-editor-bank-name="true">
+    </div>
+    <div class="form-group">
+        <label th:for="${prefix + 'authorName'}" class="form-label">Author name</label>
+        <input type="text" th:id="${prefix + 'authorName'}" th:field="*{author.name}" class="form-input">
+    </div>
+    <div class="form-group">
+        <label th:for="${prefix + 'chapter'}" class="form-label">Chapter <span class="ui-muted">(optional)</span></label>
+        <input type="text" th:id="${prefix + 'chapter'}" th:field="*{chapter}" class="form-input">
+    </div>
+</aside>
+<div th:fragment="quality(question)">
+    <details th:if="${question.errors != null and !#lists.isEmpty(question.errors)}" class="ui-quality ui-quality-error">
+        <summary>Stored quality issues (<span th:text="${#lists.size(question.errors)}"></span>)</summary>
+        <p class="ui-help">Issues recorded for this question; these are separate from errors in the current submission.</p>
+        <ul><li th:each="issue : ${question.errors}"><span th:text="${issue.row != null ? 'Row ' + issue.row + ': ' : ''}"></span><span th:text="${issue.description}"></span></li></ul>
+    </details>
+    <details th:if="${question.duplicates != null and !#lists.isEmpty(question.duplicates)}" class="ui-quality ui-quality-warning">
+        <summary>Related duplicates (<span th:text="${#lists.size(question.duplicates)}"></span>)</summary>
+        <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Related duplicate questions">
+            <table class="styled-table"><thead><tr><th scope="col">Question</th><th scope="col">Cause</th><th scope="col">Source</th><th scope="col">Action</th></tr></thead>
+                <tbody><tr th:each="dup : ${question.duplicates}">
+                    <td><strong th:text="${dup.title}"></strong><p th:text="${dup.text}"></p></td>
+                    <td th:text="${dup.cause}"></td>
+                    <td><span th:text="${dup.questionBankName}"></span><br><a th:if="${dup.author != null and dup.author.id != null}" th:href="@{/authors/{id}/details(id=${dup.author.id})}" th:text="${dup.author.name}"></a><span th:if="${dup.author != null and dup.author.id == null}" th:text="${dup.author.name}"></span><br><small th:text="${dup.row != null ? 'Row ' + dup.row : ''}"></small></td>
+                    <td><a th:href="@{/questions/{id}(id=${dup.questionId})}" class="btn btn-outline">View</a></td>
+                </tr></tbody>
+            </table>
+        </div>
+    </details>
+</div>
+</body>
+</html>

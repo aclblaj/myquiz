@@ -1,6 +1,8 @@
 package com.unitbv.myquiz.thy.controller;
 
 import com.unitbv.myquiz.api.settings.ControllerSettings;
+import com.unitbv.myquiz.thy.exception.ApiErrorTranslator;
+import com.unitbv.myquiz.thy.service.BusinessApiClient;
 import com.unitbv.myquiz.thy.service.SessionService;
 import com.unitbv.myquiz.thy.util.MultipartFileResource;
 import jakarta.servlet.http.HttpServletResponse;
@@ -21,8 +23,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -34,15 +35,18 @@ public class ThyDataManagementController {
     private static final Logger log = LoggerFactory.getLogger(ThyDataManagementController.class);
 
     private final SessionService sessionService;
-    private final RestTemplate restTemplate;
+    private final BusinessApiClient businessApiClient;
+    private final ApiErrorTranslator errorTranslator;
 
     @Value("${MYQUIZ_API_BASE_URL}")
     private String apiBaseUrl;
 
     @Autowired
-    public ThyDataManagementController(SessionService sessionService, RestTemplate restTemplate) {
+    public ThyDataManagementController(SessionService sessionService, BusinessApiClient businessApiClient,
+                                       ApiErrorTranslator errorTranslator) {
         this.sessionService = sessionService;
-        this.restTemplate = restTemplate;
+        this.businessApiClient = businessApiClient;
+        this.errorTranslator = errorTranslator;
     }
 
     @GetMapping({"", "/"})
@@ -65,13 +69,24 @@ public class ThyDataManagementController {
 
         HttpEntity<Void> request = sessionService.createAuthorizedRequest();
         try {
-            ResponseEntity<byte[]> apiResponse = restTemplate.exchange(apiBaseUrl + ControllerSettings.API_DATA_EXPORT_SQL, HttpMethod.GET, request, byte[].class);
+            ResponseEntity<byte[]> apiResponse = businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_DATA_EXPORT_SQL, HttpMethod.GET, request, byte[].class);
             writeSqlExportResponse(response, apiResponse);
-        } catch (HttpClientErrorException.Forbidden e) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, ControllerSettings.MSG_ACCESS_DENIED);
-        } catch (Exception e) {
+        } catch (RestClientException e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_EXPORT_FAILED);
+            log.atError().setCause(e).log("SQL export failed with code={} traceId={}", error.code(), error.traceId());
+            if (handleAuthenticationFailure(error)) {
+                response.sendRedirect(ControllerSettings.PATH_AUTH_LOGIN);
+                return;
+            }
+            response.sendError(error.code().defaultStatus(), error.message());
+        } catch (RuntimeException e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_EXPORT_FAILED);
             log.atError().setCause(e).log("SQL export failed");
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, ControllerSettings.MSG_EXPORT_FAILED);
+            if (handleAuthenticationFailure(error)) {
+                response.sendRedirect(ControllerSettings.PATH_AUTH_LOGIN);
+                return;
+            }
+            response.sendError(error.code().defaultStatus(), error.message());
         }
     }
 
@@ -91,7 +106,7 @@ public class ThyDataManagementController {
     }
 
     @PostMapping("/import-sql")
-    public String importSql(@RequestParam("file") MultipartFile file, RedirectAttributes redirectAttributes) {
+    public String importSql(@RequestParam(ControllerSettings.FIELD_FILE) MultipartFile file, RedirectAttributes redirectAttributes) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) {
             return redirect;
@@ -107,19 +122,30 @@ public class ThyDataManagementController {
             body.add("file", new MultipartFileResource(file));
 
             HttpEntity<MultiValueMap<String, Object>> request = sessionService.createMultipartRequest(body);
-            ResponseEntity<String> apiResponse = restTemplate.exchange(apiBaseUrl + ControllerSettings.API_DATA_IMPORT_SQL, HttpMethod.POST, request, String.class);
+            ResponseEntity<String> apiResponse = businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_DATA_IMPORT_SQL, HttpMethod.POST, request, String.class);
 
             redirectAttributes.addFlashAttribute(
                     ControllerSettings.ATTR_MESSAGE,
                     apiResponse.getBody() != null ? apiResponse.getBody() : ControllerSettings.MSG_SQL_BACKUP_IMPORTED_SUCCESS
             );
-        } catch (HttpClientErrorException.Forbidden e) {
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR, ControllerSettings.MSG_ACCESS_DENIED_RESTORE);
-        } catch (HttpClientErrorException.BadRequest e) {
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR, ControllerSettings.MSG_INVALID_SQL_BACKUP_FILE);
-        } catch (Exception e) {
+        } catch (IOException e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.DEFAULT_INTERNAL_ERROR);
+            log.atError().setCause(e).log("SQL import preparation failed with code={}", error.code());
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR, error.message());
+        } catch (RestClientException e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_INVALID_SQL_BACKUP_FILE);
+            log.atError().setCause(e).log("SQL import failed with code={} traceId={}", error.code(), error.traceId());
+            if (handleAuthenticationFailure(error)) {
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR, error.message());
+        } catch (RuntimeException e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.DEFAULT_INTERNAL_ERROR);
             log.atError().setCause(e).log("SQL import failed");
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR, ControllerSettings.MSG_IMPORT_FAILED_PREFIX + e.getMessage());
+            if (handleAuthenticationFailure(error)) {
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR, error.message());
         }
 
         return ControllerSettings.VIEW_REDIRECT_ADMIN_DATA;
@@ -140,16 +166,33 @@ public class ThyDataManagementController {
 
         try {
             HttpEntity<Void> request = sessionService.createAuthorizedRequest();
-            restTemplate.exchange(apiBaseUrl + ControllerSettings.API_DATA_DELETE_ALL, HttpMethod.DELETE, request, Void.class);
+            businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_DATA_DELETE_ALL, HttpMethod.DELETE, request, Void.class);
             redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_DATA_DELETED_SUCCESS);
-        } catch (HttpClientErrorException.Forbidden e) {
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR, ControllerSettings.MSG_ACCESS_DENIED_CLEANUP);
-        } catch (Exception e) {
+        } catch (RestClientException e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_DELETE_ALL_FAILED_PREFIX.trim());
+            log.atError().setCause(e).log("Delete-all failed with code={} traceId={}", error.code(), error.traceId());
+            if (handleAuthenticationFailure(error)) {
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR, error.message());
+        } catch (RuntimeException e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.DEFAULT_INTERNAL_ERROR);
             log.atError().setCause(e).log("Delete-all failed");
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR, ControllerSettings.MSG_DELETE_ALL_FAILED_PREFIX + e.getMessage());
+            if (handleAuthenticationFailure(error)) {
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR, error.message());
         }
 
         return ControllerSettings.VIEW_REDIRECT_ADMIN_DATA;
+    }
+
+    private boolean handleAuthenticationFailure(ApiErrorTranslator.UiError error) {
+        if (error.code() != com.unitbv.myquiz.error.contract.ApiErrorCode.AUTHENTICATION_REQUIRED) {
+            return false;
+        }
+        sessionService.invalidateCurrentSession();
+        return true;
     }
 }
 

@@ -29,19 +29,19 @@ public class QuestionErrorFilterResponseDto extends BaseFilterDto {
     private ArrayList<String> authorNames;
     private Map<String, List<QuestionErrorDto>> questionErrorsByAuthor;
 
-    public List<CourseInfo> getCourses() {
+    public List<CourseOptionDto> getCourses() {
         return getFilterCourses();
     }
 
-    public void setCourses(List<CourseInfo> courses) {
+    public void setCourses(List<CourseOptionDto> courses) {
         setFilterCourses(courses);
     }
 
-    public List<QuestionBankInfo> getQuestionBanks() {
+    public List<QuestionBankOptionDto> getQuestionBanks() {
         return getFilterQuestionBanks();
     }
 
-    public void setQuestionBanks(List<QuestionBankInfo> questionBanks) {
+    public void setQuestionBanks(List<QuestionBankOptionDto> questionBanks) {
         setFilterQuestionBanks(questionBanks);
     }
 }

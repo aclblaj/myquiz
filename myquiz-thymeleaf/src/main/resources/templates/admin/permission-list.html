@@ -6,70 +6,58 @@
     <title>Permission Management - MyQuiz</title>
     <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
 </head>
-<body>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
     <div th:insert="~{fragments/navigation::menu}"></div>
 
-    <div class="container list-page-compact">
-        <h1 class="list-page-title">Permission Management</h1>
+    <main id="main-content" class="container mt-3 list-page-compact ui-content">
+        <div class="list-page-header">
+            <div><h1 class="list-page-title">🔑 Permission Management</h1><p class="ui-description">Browse system-defined permissions and their scope.</p></div>
+            <a th:href="@{/admin/roles}" class="btn btn-questions" title="Manage Roles">⚙️ Manage Roles</a>
+        </div>
 
-        <div th:if="${error}" class="error-message" th:text="${error}"></div>
+        <div th:replace="~{fragments/ui :: notice(${error}, 'error')}"></div>
+        <div th:replace="~{fragments/ui :: notice(${message}, 'success')}"></div>
 
-        <div class="info-box">
-            <p>Permissions are system-defined and cannot be created or deleted.
+        <div class="card mt-3">
+            <p class="m-0">Permissions are system-defined and cannot be created or deleted directly.
                They can be assigned to roles through the Role Management interface.</p>
         </div>
 
-        <div class="table-container">
-            <table class="styled-table">
+        <div class="table-container mt-3">
+            <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
                 <thead>
                     <tr>
-                        <th>ID</th>
-                        <th>Permission Name</th>
-                        <th>Description</th>
-                        <th>Resource</th>
-                        <th>Action</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Permission Name</th>
+                        <th scope="col">Description</th>
+                        <th scope="col">Resource</th>
+                        <th scope="col">Action</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr th:each="permission : ${permissions}">
+                    <tr th:if="${permissions != null}" th:each="permission : ${permissions}">
                         <td th:text="${permission.id}">1</td>
-                        <td><strong th:text="${permission.name}">READ_COURSE</strong></td>
-                        <td th:text="${permission.description}">Allows viewing courses</td>
+                        <td><strong th:text="${permission.name != null ? permission.name : '-'}">READ_COURSE</strong></td>
+                        <td th:text="${permission.description != null ? permission.description : '-'}">Allows viewing courses</td>
                         <td>
-                            <span class="badge badge-resource" th:text="${permission.resource}">COURSE</span>
+                            <span class="badge badge-resource" th:text="${permission.resource != null ? permission.resource : '-'}">COURSE</span>
                         </td>
                         <td>
                             <span class="badge" th:classappend="${permission.action == 'READ' ? 'badge-read' : 'badge-modify'}"
-                                  th:text="${permission.action}">READ</span>
+                                  th:text="${permission.action != null ? permission.action : '-'}">READ</span>
                         </td>
                     </tr>
-                    <tr th:if="${permissions == null or permissions.isEmpty()}">
+                    <tr th:if="${permissions == null || #lists.isEmpty(permissions)}">
                         <td colspan="5" class="list-empty-message">No permissions found</td>
                     </tr>
                 </tbody>
-            </table>
+            </table></div>
         </div>
 
-        <div class="permissions-summary">
-            <h2>Permission Summary</h2>
-            <div class="summary-grid">
-                <div class="summary-card">
-                    <h3>READ Permissions</h3>
-                    <p>Allow viewing and listing resources</p>
-                    <span class="count" th:text="${permissions != null ? permissions.size() : 0}">15</span>
-                </div>
-                <div class="summary-card">
-                    <h3>MODIFY Permissions</h3>
-                    <p>Allow creating, editing, and deleting resources</p>
-                    <span class="count" th:text="${permissions != null ? permissions.size() : 0}">15</span>
-                </div>
-            </div>
-        </div>
-
-        <div class="actions">
-            <a th:href="@{/admin/roles}" class="btn btn-questions">⚙️ Manage Roles</a>
+        <div class="actions mt-3">
             <a th:href="@{/}" class="btn btn-outline">↩️ Back to Home</a>
         </div>
-    </div>
+    </main>
 </body>
 </html>

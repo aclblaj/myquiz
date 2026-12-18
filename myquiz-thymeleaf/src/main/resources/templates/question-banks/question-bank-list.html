@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Question Banks</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <div class="list-page-header">
+        <div><h1 class="list-page-title">🗂️ Question Banks</h1><p class="ui-description">Browse question banks and open their questions, authors, and statistics.</p></div>
+        <a th:if="${menuPermissions == null or menuPermissions['canModifyQuiz']}" th:href="@{/question-banks/new(courseId=${selectedCourseId},page=${currentPage},pageSize=${pageSize})}" class="btn btn-primary" title="Add New Question Bank">➕ Add Question Bank</a>
+    </div>
+
+    <div th:if="${errorMsg != null or errorMessage != null}" class="list-error-message" th:text="${errorMsg != null ? errorMsg : errorMessage}"></div>
+    <div th:if="${message != null}" class="list-success-message" th:text="${message}"></div>
+
+    <!-- Search Filter Section -->
+    <div class="searchfilter">
+        <form method="get" th:action="@{/question-banks}" class="searchfilter-form">
+            <div class="list-filter-field">
+                <label for="courseFilter" class="searchfilter-label">Course</label>
+                <select id="courseFilter" name="courseId" class="searchfilter-select">
+                    <option value="">All Courses</option>
+                    <option th:each="courseItem : ${courses}"
+                            th:value="${courseItem.id}"
+                            th:text="${courseItem.course != null ? courseItem.course : (courseItem.name != null ? courseItem.name : courseItem.id)}"
+                            th:selected="${courseItem.id == selectedCourseId}">
+                    </option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="pageSize" class="searchfilter-label">Page Size</label>
+                <select id="pageSize" name="pageSize" class="searchfilter-select">
+                    <th:block th:replace="~{fragments/pagination :: page-size-options(${pageSize})}"></th:block>
+                </select>
+            </div>
+            <input type="hidden" name="page" value="1">
+            <button type="submit" class="btn-filter">🔍 Filter</button>
+            <a th:if="${selectedCourseId != null}" th:href="@{/question-banks(page=1,pageSize=${pageSize})}" class="btn btn-outline">Clear filters</a>
+        </form>
+    </div>
+
+    <!-- Styled Table -->
+    <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
+        <thead>
+        <tr>
+            <th scope="col">ID</th>
+            <th scope="col">Name</th>
+            <th scope="col">Course</th>
+            <th scope="col">Study Year</th>
+            <th scope="col">MC</th>
+            <th scope="col">TF</th>
+            <th scope="col">Total</th>
+            <th scope="col">Authors</th>
+            <th scope="col">Duplicates</th>
+            <th scope="col">Actions</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="questionBank : ${questionBankFilter != null ? questionBankFilter.questionBanks : {}}" class="data-row">
+            <td>
+                <a th:if="${questionBank.id != null}"
+                   th:href="@{/question-banks/{id}(id=${questionBank.id}, page=${currentPage}, pageSize=${pageSize}, courseId=${selectedCourseId})}"
+                   th:text="${questionBank.id}">1</a>
+                <span th:if="${questionBank.id == null}">-</span>
+            </td>
+            <td th:text="${questionBank.name != null ? questionBank.name : '-'}"></td>
+            <td th:text="${questionBank.course != null ? questionBank.course : '-'}"></td>
+            <td th:text="${questionBank.studyYear != null ? questionBank.studyYear.value : '-'}"></td>
+            <td th:text="${questionBank.mcQuestionsCount != null ? questionBank.mcQuestionsCount : 0}"></td>
+            <td th:text="${questionBank.tfQuestionsCount != null ? questionBank.tfQuestionsCount : 0}"></td>
+            <td th:text="${(questionBank.mcQuestionsCount != null ? questionBank.mcQuestionsCount : 0) + (questionBank.tfQuestionsCount != null ? questionBank.tfQuestionsCount : 0)}"></td>
+            <td th:text="${questionBank.noAuthors != null ? questionBank.noAuthors : 0}"></td>
+            <td th:text="${questionBank.numberOfDuplicates != null ? questionBank.numberOfDuplicates : 0}"></td>
+            <td class="action-cell"
+                th:insert="~{fragments/actions/question-banks :: question-bank-actions(${questionBank}, ${currentPage}, ${pageSize}, ${selectedCourseId}, 'list')}">
+            </td>
+        </tr>
+        <tr th:if="${questionBankFilter == null || questionBankFilter.questionBanks == null || #lists.isEmpty(questionBankFilter.questionBanks)}" class="empty-row">
+            <td colspan="10" class="list-empty-message">No question banks found for the selected criteria</td>
+        </tr>
+        </tbody>
+    </table></div>
+
+    <div th:replace="~{fragments/pagination :: controls(${pagination}, 'question bank(s)')}"></div>
+</main>
+
+
+
+</body>
+</html>

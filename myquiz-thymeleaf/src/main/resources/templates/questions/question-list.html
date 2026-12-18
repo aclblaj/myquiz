@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Questions List</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <div class="list-page-header">
+        <div><h1 class="list-page-title">❓ Questions</h1><p class="ui-description">Filter questions and review answers, validation issues, and duplicates.</p></div>
+        <div th:if="${menuPermissions == null or menuPermissions['canModifyQuestion']}" class="u-display-flex u-gap-0-5rem">
+            <a th:href="@{/questions/add?type=MULTICHOICE}" class="btn btn-primary" title="Add Multiple Choice Question">➕ Add MC</a>
+            <a th:href="@{/questions/add?type=TRUEFALSE}" class="btn btn-secondary" title="Add True/False Question">➕ Add TF</a>
+        </div>
+    </div>
+
+    <div th:replace="~{fragments/ui :: notice(${message}, 'success')}"></div>
+
+    <!-- Search Filter Section -->
+    <div class="searchfilter">
+        <form method="get" th:action="@{/questions/filter}" class="searchfilter-form">
+            <div class="list-filter-field">
+                <label for="courseFilter" class="searchfilter-label">Course</label>
+                <select id="courseFilter" name="courseId" class="searchfilter-select">
+                    <option value="">All Courses</option>
+                    <option th:each="course : ${courses}"
+                            th:value="${course.id}"
+                            th:text="${course.name}"
+                            th:selected="${course.id == selectedCourseId}"></option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="questionBankFilter" class="searchfilter-label">Question Bank</label>
+                <select id="questionBankFilter" name="questionBankId" class="searchfilter-select">
+                    <option value="">All Question Banks</option>
+                    <option th:each="questionBank : ${questionBanks}"
+                            th:value="${questionBank.id}"
+                            th:text="${questionBank.name}"
+                            th:selected="${questionBank.id == selectedQuestionBankId}"></option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="authorFilter" class="searchfilter-label">Author</label>
+                <select name="authorId" id="authorFilter" class="searchfilter-select">
+                    <option value="">All Authors</option>
+                    <option th:each="author : ${authors}"
+                            th:value="${author.id}"
+                            th:text="${author.name}"
+                            th:selected="${author.id == selectedAuthorId}"></option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="typeFilter" class="searchfilter-label">Question Type</label>
+                <select id="typeFilter" name="type" class="searchfilter-select">
+                    <option value="">All Types</option>
+                    <option value="MULTICHOICE" th:selected="${selectedType == 'MULTICHOICE'}">Multiple Choice</option>
+                    <option value="TRUEFALSE" th:selected="${selectedType == 'TRUEFALSE'}">True/False</option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="pageSize" class="searchfilter-label">Page Size</label>
+                <select id="pageSize" name="pageSize" class="searchfilter-select">
+                    <th:block th:replace="~{fragments/pagination :: page-size-options(${pageSize})}"></th:block>
+                </select>
+            </div>
+            <input type="hidden" name="page" value="1">
+            <button type="submit" class="btn-filter">🔍 Filter</button>
+            <a th:if="${selectedCourseId != null or selectedQuestionBankId != null or selectedAuthorId != null or selectedType != null}" th:href="@{/questions(page=1,pageSize=${pageSize})}" class="btn btn-outline">Clear filters</a>
+        </form>
+    </div>
+
+    <!-- Error Message -->
+    <div th:replace="~{fragments/ui :: notice(${errorMessage}, 'error')}"></div>
+
+    <!-- Styled Table -->
+    <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
+        <thead>
+        <tr>
+            <th scope="col">ID</th>
+            <th scope="col">Type</th>
+            <th scope="col">Course</th>
+            <th scope="col">Chapter</th>
+            <th scope="col">Title</th>
+            <th scope="col">Author</th>
+            <th scope="col">Question Bank</th>
+            <th scope="col">Duplicates</th>
+            <th scope="col">Actions</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:if="${questions != null}" th:each="question : ${questions}" class="data-row">
+            <td>
+                <a th:if="${question.id != null}"
+                   th:href="@{/questions/{id}(id=${question.id}, courseId=${selectedCourseId}, questionBankId=${selectedQuestionBankId}, authorId=${selectedAuthorId}, type=${selectedType}, page=${currentPage}, pageSize=${pageSize})}"
+                   th:text="${question.id}">1</a>
+                <span th:if="${question.id == null}">-</span>
+            </td>
+            <td th:text="${question.type != null ? question.type.acronym : ''}"></td>
+            <td th:text="${question.course != null ? question.course : '-'}"></td>
+            <td th:text="${question.chapter != null ? question.chapter : '-'}"></td>
+            <td th:text="${question.title != null ? question.title : '-'}"></td>
+            <td>
+                <a th:if="${question.author != null and question.author.id != null}"
+                   th:href="@{/authors/{id}/details(id=${question.author.id})}"
+                   th:text="${question.author.initials}"
+                   th:title="${question.author.name}"></a>
+                <span th:if="${question.author == null or question.author.id == null}"
+                      th:text="${question.author != null ? question.author.name : '-'}"></span>
+            </td>
+            <td th:text="${question.questionBankName != null ? question.questionBankName : '-'}"></td>
+            <td th:text="${question.duplicateCount != null ? question.duplicateCount : 0}"></td>
+            <td class="action-cell"
+                th:insert="~{fragments/actions/questions :: question-actions(${question}, ${currentPage}, ${pageSize}, ${selectedCourseId}, ${selectedAuthorId}, ${selectedQuestionBankId}, ${selectedType}, 'list')}">
+            </td>
+        </tr>
+        <tr th:if="${questions == null || #lists.isEmpty(questions)}" class="empty-row">
+            <td colspan="9" class="list-empty-message">No questions found for the selected criteria</td>
+        </tr>
+        </tbody>
+    </table></div>
+
+    <div th:replace="~{fragments/pagination :: controls(${pagination}, 'question(s)')}"></div>
+
+    <!-- Question bank-specific questions if viewing by questionBank -->
+    <div th:if="${questionBank != null}">
+        <h2>📖 Question Bank: <span th:text="${questionBank.name + ' (' + questionBank.course + ')'}"></span></h2>
+
+        <h4>Multiple Choice Questions</h4>
+        <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
+            <thead>
+            <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Chapter</th>
+                <th scope="col">Row</th>
+                <th scope="col">Title</th>
+                <th scope="col">Text</th>
+                <th scope="col">Response 1</th>
+                <th scope="col">Response 2</th>
+                <th scope="col">Response 3</th>
+                <th scope="col">Response 4</th>
+                <th scope="col">Weight 1</th>
+                <th scope="col">Weight 2</th>
+                <th scope="col">Weight 3</th>
+                <th scope="col">Weight 4</th>
+                <th scope="col">Author</th>
+                <th scope="col">Actions</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:if="${questionBankQuestionsMC != null}" th:each="questionDto : ${questionBankQuestionsMC}" class="data-row">
+                <td>
+                    <a th:if="${questionDto.id != null}"
+                       th:href="@{/questions/{id}(id=${questionDto.id}, courseId=${selectedCourseId}, questionBankId=${selectedQuestionBankId}, authorId=${selectedAuthorId}, type=${selectedType}, page=${currentPage}, pageSize=${pageSize})}"
+                       th:text="${questionDto.id}">1</a>
+                    <span th:if="${questionDto.id == null}">-</span>
+                </td>
+                <td th:text="${questionDto.chapter != null ? questionDto.chapter : '-'}"></td>
+                <td th:text="${questionDto.row != null ? questionDto.row : '-'}"></td>
+                <td th:text="${questionDto.title != null ? questionDto.title : '-'}"></td>
+                <td th:text="${questionDto.text != null ? questionDto.text : '-'}"></td>
+                <td th:text="${questionDto.response1 != null ? questionDto.response1 : '-'}"></td>
+                <td th:text="${questionDto.response2 != null ? questionDto.response2 : '-'}"></td>
+                <td th:text="${questionDto.response3 != null ? questionDto.response3 : '-'}"></td>
+                <td th:text="${questionDto.response4 != null ? questionDto.response4 : '-'}"></td>
+                <td th:text="${questionDto.weightResponse1 != null ? questionDto.weightResponse1 : 0}"></td>
+                <td th:text="${questionDto.weightResponse2 != null ? questionDto.weightResponse2 : 0}"></td>
+                <td th:text="${questionDto.weightResponse3 != null ? questionDto.weightResponse3 : 0}"></td>
+                <td th:text="${questionDto.weightResponse4 != null ? questionDto.weightResponse4 : 0}"></td>
+                <td th:text="${questionDto.authorName != null ? questionDto.authorName : '-'}"></td>
+                <td class="action-cell"
+                    th:insert="~{fragments/actions/questions :: question-actions(${questionDto}, ${currentPage}, ${pageSize}, ${selectedCourseId}, ${selectedAuthorId}, ${selectedQuestionBankId}, ${selectedType}, 'list')}">
+                </td>
+            </tr>
+            <tr th:if="${questionBankQuestionsMC == null or #lists.isEmpty(questionBankQuestionsMC)}"
+                class="empty-row">
+                <td colspan="15">No multiple choice questions found for the selected criteria</td>
+            </tr>
+            </tbody>
+        </table></div>
+        <div th:replace="~{fragments/pagination :: controls(${questionBankMcPagination}, 'multiple choice question(s)')}"></div>
+
+        <h4>True/False Questions</h4>
+        <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
+            <thead>
+            <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Chapter</th>
+                <th scope="col">Title</th>
+                <th scope="col">Row</th>
+                <th scope="col">Text</th>
+                <th scope="col">Correct Answer</th>
+                <th scope="col">Author</th>
+                <th scope="col">Actions</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:if="${questionBankQuestionsTF != null}" th:each="questionDto : ${questionBankQuestionsTF}" class="data-row">
+                <td>
+                    <a th:if="${questionDto.id != null}"
+                       th:href="@{/questions/{id}(id=${questionDto.id}, courseId=${selectedCourseId}, questionBankId=${selectedQuestionBankId}, authorId=${selectedAuthorId}, type=${selectedType}, page=${currentPage}, pageSize=${pageSize})}"
+                       th:text="${questionDto.id}">1</a>
+                    <span th:if="${questionDto.id == null}">-</span>
+                </td>
+                <td th:text="${questionDto.chapter != null ? questionDto.chapter : '-'}"></td>
+                <td th:text="${questionDto.title != null ? questionDto.title : '-'}"></td>
+                <td th:text="${questionDto.row != null ? questionDto.row : '-'}"></td>
+                <td th:text="${questionDto.text != null ? questionDto.text : '-'}"></td>
+                <td th:text="${questionDto.response1 != null ? questionDto.response1 : '-'}"></td>
+                <td th:text="${questionDto.authorName != null ? questionDto.authorName : '-'}"></td>
+                <td class="action-cell"
+                    th:insert="~{fragments/actions/questions :: question-actions(${questionDto}, ${currentPage}, ${pageSize}, ${selectedCourseId}, ${selectedAuthorId}, ${selectedQuestionBankId}, ${selectedType}, 'list')}">
+                </td>
+            </tr>
+            <tr th:if="${questionBankQuestionsTF == null or #lists.isEmpty(questionBankQuestionsTF)}"
+                class="empty-row">
+                <td colspan="8">No true/false questions found for the selected criteria</td>
+            </tr>
+            </tbody>
+        </table></div>
+        <div th:replace="~{fragments/pagination :: controls(${questionBankTfPagination}, 'true/false question(s)')}"></div>
+
+        <h4>Author Errors</h4>
+        <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
+            <thead>
+            <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Row</th>
+                <th scope="col">Description</th>
+                <th scope="col">Author</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:if="${questionBankAuthorErrors != null}" th:each="error : ${questionBankAuthorErrors}" class="data-row">
+                <td th:text="${error.id}"></td>
+                <td th:text="${error.row}"></td>
+                <td th:text="${error.description}"></td>
+                <td th:text="${error.authorName}"></td>
+            </tr>
+            <tr th:if="${questionBankAuthorErrors == null or #lists.isEmpty(questionBankAuthorErrors)}"
+                class="empty-row">
+                <td colspan="4">No author errors found for the selected criteria</td>
+            </tr>
+            </tbody>
+        </table></div>
+        <div th:replace="~{fragments/pagination :: controls(${questionBankErrorsPagination}, 'author error(s)')}"></div>
+    </div>
+</main>
+
+
+
+
+</body>
+</html>

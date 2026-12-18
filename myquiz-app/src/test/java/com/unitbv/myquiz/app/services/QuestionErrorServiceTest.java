@@ -1,5 +1,12 @@
 package com.unitbv.myquiz.app.services;
 
+import com.unitbv.myquiz.app.services.author.AuthorService;
+import com.unitbv.myquiz.app.services.course.CourseService;
+import com.unitbv.myquiz.app.services.question.QuestionErrorService;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankService;
+
+import com.unitbv.myquiz.app.util.MyUtil;
+
 import com.unitbv.myquiz.app.entities.Author;
 import com.unitbv.myquiz.app.entities.Question;
 import com.unitbv.myquiz.app.entities.QuestionBank;
@@ -7,6 +14,9 @@ import com.unitbv.myquiz.app.entities.QuestionBankAuthor;
 import com.unitbv.myquiz.app.entities.QuestionError;
 import com.unitbv.myquiz.app.repositories.QuestionErrorRepository;
 import com.unitbv.myquiz.app.repositories.QuestionRepository;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
+import com.unitbv.myquiz.app.exception.InvalidRequestException;
+import com.unitbv.myquiz.app.web.ResourceNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -16,6 +26,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -119,6 +130,35 @@ class QuestionErrorServiceTest {
                 .thenReturn(java.util.Optional.of(questionError(MyUtil.REFORMULATE_QUESTION_TITLE_ALREADY_EXISTS + " [Duplicate title]", 8)));
 
         assertNull(service.getErrorById(12L));
+    }
+
+    @Test
+    void filter_rejectsMissingPayloadWithTypedValidationError() {
+        QuestionErrorService service = new QuestionErrorService(
+                questionErrorRepository,
+                questionRepository,
+                questionBankService,
+                courseService
+        );
+
+        var exception = assertThrows(InvalidRequestException.class, () -> service.filter(null));
+
+        assertEquals(ApiErrorCode.INVALID_ARGUMENT, exception.getErrorCode());
+    }
+
+    @Test
+    void resolveErrorById_mapsMissingEntityToTypedNotFoundError() {
+        QuestionErrorService service = new QuestionErrorService(
+                questionErrorRepository,
+                questionRepository,
+                questionBankService,
+                courseService
+        );
+        when(questionErrorRepository.findById(42L)).thenReturn(java.util.Optional.empty());
+
+        var exception = assertThrows(ResourceNotFoundException.class, () -> service.resolveErrorById(42L));
+
+        assertEquals(ApiErrorCode.RESOURCE_NOT_FOUND, exception.getErrorCode());
     }
 
     private QuestionError questionError(String description, int rowNumber) {

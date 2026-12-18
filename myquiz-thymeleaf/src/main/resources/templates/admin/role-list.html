@@ -6,63 +6,63 @@
     <title>Role Management - MyQuiz</title>
     <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
 </head>
-<body>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
     <div th:insert="~{fragments/navigation::menu}"></div>
 
-    <div class="container list-page-compact">
-        <h1 class="list-page-title">Role Management</h1>
+    <main id="main-content" class="container mt-3 list-page-compact ui-content">
+        <div class="list-page-header">
+            <div><h1 class="list-page-title">🛡️ Role Management</h1><p class="ui-description">Review roles and the permissions assigned to them.</p></div>
+            <a th:if="${menuPermissions == null or menuPermissions['canManageRoles']}" th:href="@{/admin/roles/new}" class="btn btn-primary" title="Add New Role">➕ Add New Role</a>
+        </div>
 
-        <div th:if="${error}" class="error-message" th:text="${error}"></div>
+        <div th:replace="~{fragments/ui :: notice(${error}, 'error')}"></div>
+        <div th:replace="~{fragments/ui :: notice(${message}, 'success')}"></div>
 
-        <div th:if="${!menuPermissions['canManageRoles']}" class="error-message">
+        <div th:if="${menuPermissions != null and !menuPermissions['canManageRoles']}" class="alert mt-3 ui-notice ui-notice-info" role="status">
             You do not have permission to manage roles.
         </div>
 
-        <div th:if="${menuPermissions['canManageRoles']}" class="actions">
-            <a th:href="@{/admin/roles/new}" class="btn btn-new">➕ Add New Role</a>
-        </div>
-
-        <div class="table-container">
-            <table class="styled-table">
+        <div class="table-container mt-3">
+            <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
                 <thead>
                     <tr>
-                        <th>ID</th>
-                        <th>Role Name</th>
-                        <th>Description</th>
-                        <th>Permissions</th>
-                        <th>Created At</th>
-                        <th th:if="${menuPermissions['canManageRoles']}">Actions</th>
+                        <th scope="col">ID</th>
+                        <th scope="col">Role Name</th>
+                        <th scope="col">Description</th>
+                        <th scope="col">Permissions</th>
+                        <th scope="col">Created At</th>
+                        <th scope="col" th:if="${menuPermissions == null or menuPermissions['canManageRoles']}">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr th:each="role : ${roles}">
+                    <tr th:if="${roles != null}" th:each="role : ${roles}">
                         <td th:text="${role.id}">1</td>
-                        <td th:text="${role.name}">ADMINISTRATOR</td>
-                        <td th:text="${role.description}">Full system access</td>
+                        <td th:text="${role.name != null ? role.name : '-'}">ADMINISTRATOR</td>
+                        <td th:text="${role.description != null ? role.description : '-'}">Full system access</td>
                         <td>
                             <span th:if="${role.permissionNames != null}"
                                   th:text="${#sets.size(role.permissionNames) + ' permissions'}">15 permissions</span>
                             <span th:unless="${role.permissionNames != null}">0 permissions</span>
                         </td>
                         <td th:text="${role.createdAt != null ? role.createdAt : 'N/A'}">2024-01-01</td>
-                        <td th:if="${menuPermissions['canManageRoles']}" class="action-cell">
+                        <td th:if="${menuPermissions == null or menuPermissions['canManageRoles']}" class="action-cell">
                             <a th:href="@{/admin/roles/{id}/edit(id=${role.id})}" class="btn btn-questionBank-edit">✏️ Edit</a>
-                            <form th:action="@{/admin/roles/{id}/delete(id=${role.id})}" method="post"
-                                  style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this role?');">
-                                <button type="submit" class="btn btn-delete">🗑️ Delete</button>
+                            <form th:action="@{/admin/roles/{id}/delete(id=${role.id})}" method="post" class="inline-form">
+                                <details class="ui-confirm"><summary>🗑️ Delete</summary><p>Are you sure you want to delete this role? Close this section to cancel.</p><button type="submit" class="btn btn-delete">Confirm</button></details>
                             </form>
                         </td>
                     </tr>
-                    <tr th:if="${roles == null or roles.isEmpty()}">
+                    <tr th:if="${roles == null || #lists.isEmpty(roles)}">
                         <td colspan="6" class="list-empty-message">No roles found</td>
                     </tr>
                 </tbody>
-            </table>
+            </table></div>
         </div>
 
-        <div class="actions">
+        <div class="actions mt-3">
             <a th:href="@{/}" class="btn btn-outline">↩️ Back to Home</a>
         </div>
-    </div>
+    </main>
 </body>
 </html>

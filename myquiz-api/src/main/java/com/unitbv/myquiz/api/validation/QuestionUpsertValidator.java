@@ -30,8 +30,8 @@ public class QuestionUpsertValidator implements ConstraintValidator<ValidQuestio
             valid = false;
         }
 
-        if (value.getType() == QuestionType.TRUEFALSE && !hasText(value.getResponse1())) {
-            addViolation(context, "A true/false question requires response 1", "type");
+        if (value.getType() == QuestionType.TRUEFALSE && !isTrueFalseAnswer(value.getResponse1())) {
+            addViolation(context, "A true/false question requires True or False as its correct answer", "response1");
             valid = false;
         }
 
@@ -40,6 +40,10 @@ public class QuestionUpsertValidator implements ConstraintValidator<ValidQuestio
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private static boolean isTrueFalseAnswer(String value) {
+        return value != null && ("true".equalsIgnoreCase(value.trim()) || "false".equalsIgnoreCase(value.trim()));
     }
 
     private static void addViolation(ConstraintValidatorContext context, String message, String property) {

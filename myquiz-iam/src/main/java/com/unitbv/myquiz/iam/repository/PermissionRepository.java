@@ -14,6 +14,11 @@ import java.util.Optional;
 public interface PermissionRepository extends JpaRepository<Permission, Long> {
 
     /**
+     * Check whether a permission already uses the given unique name.
+     */
+    boolean existsByName(String name);
+
+    /**
      * Find permission by name
      * @param name Permission name
      * @return Optional containing the permission if found

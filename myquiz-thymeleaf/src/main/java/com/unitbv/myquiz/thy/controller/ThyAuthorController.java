@@ -14,7 +14,9 @@ import com.unitbv.myquiz.api.settings.ControllerSettings;
 import com.unitbv.myquiz.api.util.PaginationParams;
 import com.unitbv.myquiz.api.util.PaginationResult;
 import com.unitbv.myquiz.api.util.PaginationSupport;
+import com.unitbv.myquiz.thy.exception.ApiErrorTranslator;
 import com.unitbv.myquiz.thy.pagination.PaginationView;
+import com.unitbv.myquiz.thy.service.BusinessApiClient;
 import com.unitbv.myquiz.thy.service.SessionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,7 +38,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -55,15 +56,18 @@ import java.util.Map;
 public class ThyAuthorController {
 
     private static final Logger log = LoggerFactory.getLogger(ThyAuthorController.class);
-    private final RestTemplate restTemplate;
+    private final BusinessApiClient businessApiClient;
     private final SessionService sessionService;
+    private final ApiErrorTranslator errorTranslator;
     @Value("${MYQUIZ_API_BASE_URL}")
     private String apiBaseUrl;
 
     @Autowired
-    public ThyAuthorController(RestTemplate restTemplate, SessionService sessionService) {
-        this.restTemplate = restTemplate;
+    public ThyAuthorController(BusinessApiClient businessApiClient, SessionService sessionService,
+                               ApiErrorTranslator errorTranslator) {
+        this.businessApiClient = businessApiClient;
         this.sessionService = sessionService;
+        this.errorTranslator = errorTranslator;
     }
 
     // ─── Author list rendering ─────────────────────────────────────────────────
@@ -98,7 +102,7 @@ public class ThyAuthorController {
             }
     )
     public String listAuthorsByCourseAndPage(
-            @PathVariable(value = "course", required = false) String course, @PathVariable(value = "page", required = false) Integer page,
+            @PathVariable(value = ControllerSettings.PATH_COURSE, required = false) String course, @PathVariable(value = "page", required = false) Integer page,
             @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) Long authorId,
             @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) Long questionBankId,
             @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize, Model model
@@ -165,11 +169,18 @@ public class ThyAuthorController {
             filterDto = fetchFilteredAuthors(filterInput);
         }
         catch (RuntimeException ex) {
-            log.error(
-                    "Redirecting to login due to session error: {}",
-                    ex.getMessage()
-            );
-            return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_UNEXPECTED_ERROR_RETRY_LATER);
+            log.error("Author list request failed; code={}", error.code(), ex);
+            if (error.code() == com.unitbv.myquiz.error.contract.ApiErrorCode.AUTHENTICATION_REQUIRED) {
+                sessionService.invalidateCurrentSession();
+                model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            populateEmptyAuthorListModel(model, courseId, authorId, pagination);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
+            addPaginationModel(model, null, courseId, authorId, questionBankId, pagination);
+            model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, sessionService.getLoggedInUser());
+            return ControllerSettings.VIEW_AUTHOR_LIST;
         }
 
         populateAuthorListModel(
@@ -340,7 +351,7 @@ public class ThyAuthorController {
 
     /**
      * Fetches filtered authors from the API using the given filter request.
-     * Throws {@link SecurityException} if session is expired (403 Forbidden).
+     * Propagates the remote failure so the view-level caller can translate it.
      */
     private AuthorFilterResponseDto fetchFilteredAuthors(AuthorFilterRequestDto filter) {
         log.debug(
@@ -349,50 +360,39 @@ public class ThyAuthorController {
         );
         String url = apiBaseUrl + ControllerSettings.API_AUTHORS_FILTER;
         HttpEntity<AuthorFilterRequestDto> requestEntity = sessionService.createAuthorizedRequest(filter);
-        try {
-            ResponseEntity<AuthorFilterResponseDto> response = restTemplate.exchange(
-                    url,
-                    HttpMethod.POST,
-                    requestEntity,
-                    AuthorFilterResponseDto.class
-            );
-            return response.getBody();
-        }
-        catch (HttpClientErrorException.Forbidden ex) {
-            log.error("403 Forbidden: Token may be invalid or expired. Redirecting to login");
-            sessionService.invalidateCurrentSession();
-            throw new SecurityException("Session expired or insufficient permissions. Please log in again.");
-        }
-        catch (Exception ex) {
-            log.error(
-                    "Error filtering authors: {}",
-                    ex.getMessage(),
-                    ex
-            );
-            return null;
-        }
+        ResponseEntity<AuthorFilterResponseDto> response = businessApiClient.exchange(
+                url,
+                HttpMethod.POST,
+                requestEntity,
+                AuthorFilterResponseDto.class
+        );
+        return response.getBody();
     }
 
     // ─── Author lookup by name ─────────────────────────────────────────────────
 
     @GetMapping("/author/{name}")
-    public String getAuthorByName(@PathVariable String name, Model model) {
+    public String getAuthorByName(@PathVariable(ControllerSettings.PATH_NAME) String name, Model model) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
         String url = UriComponentsBuilder.fromUriString(apiBaseUrl + ControllerSettings.API_AUTHORS_BY_NAME).pathSegment(name).path(ControllerSettings.API_AUTHORS_QUESTIONS_SUFFIX).build().encode()
                                          .toUriString();
-        ResponseEntity<AuthorFormDataDto> response = restTemplate.exchange(
-                url,
-                HttpMethod.GET,
-                entity,
-                AuthorFormDataDto.class
-        );
-        prepareAuthorDataModelAttributes(
-                model,
-                response.getBody()
-        );
+        try {
+            ResponseEntity<AuthorFormDataDto> response = businessApiClient.exchange(
+                    url,
+                    HttpMethod.GET,
+                    entity,
+                    AuthorFormDataDto.class
+            );
+            prepareAuthorDataModelAttributes(model, response.getBody());
+        } catch (Exception ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_UNEXPECTED_ERROR_RETRY_LATER);
+            log.error("Author lookup failed; code={}", error.code(), ex);
+            prepareAuthorDataModelAttributes(model, null);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
+        }
         return ControllerSettings.VIEW_QUESTION_LIST;
     }
 
@@ -466,41 +466,38 @@ public class ThyAuthorController {
                 selAuthorId,
                 courseId
         );
-        HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
-        if (questionBankId != null) {
-            QuestionBankDto questionBankDto = restTemplate.exchange(
-                    apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + questionBankId,
-                    HttpMethod.GET,
-                    entity,
-                    QuestionBankDto.class
-            ).getBody();
-            model.addAttribute(
-                    ControllerSettings.ATTR_QUESTION_BANK,
-                    questionBankDto
-            );
-        }
-
         PaginationParams pagination = PaginationSupport.normalize(
                 page,
                 pageSize
         );
-        Long normalizedAuthorId = parseAuthorId(selAuthorId);
+        try {
+            HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
+            if (questionBankId != null) {
+                QuestionBankDto questionBankDto = businessApiClient.exchange(
+                        apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + questionBankId,
+                        HttpMethod.GET,
+                        entity,
+                        QuestionBankDto.class
+                ).getBody();
+                model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK, questionBankDto);
+            }
 
-        QuestionFilterRequestDto filterInput = new QuestionFilterRequestDto();
-        filterInput.setAuthorId(normalizedAuthorId);
-        filterInput.setCourseId(courseId);
-        filterInput.setQuestionBankId(questionBankId);
-        filterInput.setPage(pagination.page());
-        filterInput.setPageSize(pagination.pageSize());
+            Long normalizedAuthorId = parseAuthorId(selAuthorId);
+            QuestionFilterRequestDto filterInput = new QuestionFilterRequestDto();
+            filterInput.setAuthorId(normalizedAuthorId);
+            filterInput.setCourseId(courseId);
+            filterInput.setQuestionBankId(questionBankId);
+            filterInput.setPage(pagination.page());
+            filterInput.setPageSize(pagination.pageSize());
 
-        HttpEntity<QuestionFilterRequestDto> filterEntity = sessionService.createAuthorizedRequest(filterInput);
-        ResponseEntity<QuestionFilterResponseDto> response = restTemplate.exchange(
-                apiBaseUrl + ControllerSettings.API_QUESTIONS_FILTER,
-                HttpMethod.POST,
-                filterEntity,
-                QuestionFilterResponseDto.class
-        );
-        QuestionFilterResponseDto questionData = response.getBody();
+            HttpEntity<QuestionFilterRequestDto> filterEntity = sessionService.createAuthorizedRequest(filterInput);
+            ResponseEntity<QuestionFilterResponseDto> response = businessApiClient.exchange(
+                    apiBaseUrl + ControllerSettings.API_QUESTIONS_FILTER,
+                    HttpMethod.POST,
+                    filterEntity,
+                    QuestionFilterResponseDto.class
+            );
+            QuestionFilterResponseDto questionData = response.getBody();
 
         model.addAttribute(
                 ControllerSettings.ATTR_QUESTIONS,
@@ -538,7 +535,25 @@ public class ThyAuthorController {
                 ControllerSettings.ATTR_LOGGED_IN_USER,
                 sessionService.getLoggedInUser()
         );
-        return ControllerSettings.VIEW_QUESTION_LIST;
+            return ControllerSettings.VIEW_QUESTION_LIST;
+        } catch (Exception ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_UNEXPECTED_ERROR_RETRY_LATER);
+            log.error("Questions by author request failed; code={}", error.code(), ex);
+            model.addAttribute(ControllerSettings.ATTR_QUESTIONS, new ArrayList<>());
+            model.addAttribute(ControllerSettings.ATTR_SELECTED_AUTHOR_ID, selAuthorId);
+            model.addAttribute(ControllerSettings.ATTR_SELECTED_COURSE_ID, courseId);
+            model.addAttribute(ControllerSettings.ATTR_CURRENT_PAGE, pagination.page());
+            model.addAttribute(ControllerSettings.ATTR_TOTAL_PAGES, 0);
+            model.addAttribute(ControllerSettings.ATTR_TOTAL_ELEMENTS, 0L);
+            model.addAttribute(ControllerSettings.ATTR_PAGE_SIZE, pagination.pageSize());
+            model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, sessionService.getLoggedInUser());
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
+            if (error.code() == com.unitbv.myquiz.error.contract.ApiErrorCode.AUTHENTICATION_REQUIRED) {
+                sessionService.invalidateCurrentSession();
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            return ControllerSettings.VIEW_QUESTION_LIST;
+        }
     }
 
     /**
@@ -562,7 +577,7 @@ public class ThyAuthorController {
     // ─── Author search ─────────────────────────────────────────────────────────
 
     @PostMapping("/search")
-    public String searchAuthors(@RequestParam("search") String search, Model model) {
+    public String searchAuthors(@RequestParam(ControllerSettings.PARAM_SEARCH) String search, Model model) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
@@ -571,16 +586,20 @@ public class ThyAuthorController {
                 "name",
                 search
         ).toUriString();
-        AuthorDto[] authors = restTemplate.exchange(
-                url,
-                HttpMethod.GET,
-                entity,
-                AuthorDto[].class
-        ).getBody();
-        model.addAttribute(
-                ControllerSettings.ATTR_AUTHORS,
-                authors != null ? authors : new AuthorDto[0]
-        );
+        try {
+            AuthorDto[] authors = businessApiClient.exchange(
+                    url,
+                    HttpMethod.GET,
+                    entity,
+                    AuthorDto[].class
+            ).getBody();
+            model.addAttribute(ControllerSettings.ATTR_AUTHORS, authors != null ? authors : new AuthorDto[0]);
+        } catch (Exception ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_UNEXPECTED_ERROR_RETRY_LATER);
+            log.error("Author search failed; code={}", error.code(), ex);
+            model.addAttribute(ControllerSettings.ATTR_AUTHORS, new AuthorDto[0]);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
+        }
         model.addAttribute(
                 ControllerSettings.ATTR_LOGGED_IN_USER,
                 sessionService.getLoggedInUser()
@@ -591,11 +610,12 @@ public class ThyAuthorController {
     // ─── Author CRUD ───────────────────────────────────────────────────────────
 
     @GetMapping("/new")
-    public String newAuthor(Model model) {
+    public String newAuthor(@RequestParam(required = false) String returnTo, Model model) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
         log.info("Rendering new author form");
+        model.addAttribute(ControllerSettings.ATTR_BACK_TO_AUTHORS_URL, safeAuthorReturnUrl(returnTo));
         model.addAttribute(
                 ControllerSettings.ATTR_AUTHOR,
                 new AuthorDto()
@@ -617,7 +637,8 @@ public class ThyAuthorController {
                     "/"
             }
     )
-    public String createAuthor(@ModelAttribute AuthorDto authorDto, RedirectAttributes redirectAttributes, Model model) {
+    public String createAuthor(@ModelAttribute AuthorDto authorDto, @RequestParam(required = false) String returnTo, RedirectAttributes redirectAttributes, Model model) {
+        model.addAttribute(ControllerSettings.ATTR_BACK_TO_AUTHORS_URL, safeAuthorReturnUrl(returnTo));
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
@@ -636,7 +657,7 @@ public class ThyAuthorController {
         );
         HttpEntity<AuthorDto> entity = sessionService.createAuthorizedRequest(authorDto);
         try {
-            restTemplate.postForEntity(
+            businessApiClient.postForEntity(
                     apiBaseUrl + ControllerSettings.API_AUTHORS,
                     entity,
                     AuthorDto.class
@@ -645,18 +666,16 @@ public class ThyAuthorController {
                     ControllerSettings.ATTR_MESSAGE,
                     ControllerSettings.MSG_AUTHOR_CREATED_SUCCESS
             );
-            return ControllerSettings.VIEW_REDIRECT_AUTHORS;
+            return "redirect:" + safeAuthorReturnUrl(returnTo);
         }
         catch (Exception ex) {
-            log.error(
-                    "Error creating author: {}",
-                    ex.getMessage(),
-                    ex
-            );
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_UNEXPECTED_ERROR_RETRY_LATER);
+            log.error("Error creating author; code={}", error.code(), ex);
             redirectAttributes.addFlashAttribute(
-                    ControllerSettings.ATTR_MESSAGE,
-                    ControllerSettings.MSG_AUTHOR_CREATE_FAILED_PREFIX + ex.getMessage()
+                    ControllerSettings.ATTR_ERROR_MESSAGE,
+                    error.message()
             );
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
             model.addAttribute(
                     ControllerSettings.ATTR_AUTHOR,
                     authorDto
@@ -675,7 +694,8 @@ public class ThyAuthorController {
 
     @PutMapping("/{id}")
     @PostMapping("/{id}")
-    public String updateAuthor(@PathVariable Long id, @ModelAttribute AuthorDto authorDto, RedirectAttributes redirectAttributes, Model model) {
+    public String updateAuthor(@PathVariable(ControllerSettings.PATH_ID) Long id, @ModelAttribute AuthorDto authorDto, @RequestParam(required = false) String returnTo, RedirectAttributes redirectAttributes, Model model) {
+        model.addAttribute(ControllerSettings.ATTR_BACK_TO_AUTHORS_URL, safeAuthorReturnUrl(returnTo));
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
@@ -696,7 +716,7 @@ public class ThyAuthorController {
         );
         HttpEntity<AuthorDto> entity = sessionService.createAuthorizedRequest(authorDto);
         try {
-            restTemplate.exchange(
+            businessApiClient.exchange(
                     apiBaseUrl + ControllerSettings.API_AUTHORS + "/" + id,
                     HttpMethod.PUT,
                     entity,
@@ -706,18 +726,16 @@ public class ThyAuthorController {
                     ControllerSettings.ATTR_MESSAGE,
                     ControllerSettings.MSG_AUTHOR_UPDATED_SUCCESS
             );
-            return ControllerSettings.VIEW_REDIRECT_AUTHORS;
+            return "redirect:" + safeAuthorReturnUrl(returnTo);
         }
         catch (Exception ex) {
-            log.error(
-                    "Error updating author: {}",
-                    ex.getMessage(),
-                    ex
-            );
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_UNEXPECTED_ERROR_RETRY_LATER);
+            log.error("Error updating author; code={}", error.code(), ex);
             redirectAttributes.addFlashAttribute(
-                    ControllerSettings.ATTR_MESSAGE,
-                    ControllerSettings.MSG_AUTHOR_UPDATE_FAILED_PREFIX + ex.getMessage()
+                    ControllerSettings.ATTR_ERROR_MESSAGE,
+                    error.message()
             );
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
             model.addAttribute(
                     ControllerSettings.ATTR_AUTHOR,
                     authorDto
@@ -789,7 +807,11 @@ public class ThyAuthorController {
     }
 
     @DeleteMapping("/{id}")
-    public String deleteAuthor(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+    public String deleteAuthor(@PathVariable(ControllerSettings.PATH_ID) Long id, @RequestParam(required = false) Long courseId,
+                                @RequestParam(required = false) Long authorId,
+                                @RequestParam(required = false) Long questionBankId,
+                                @RequestParam(required = false) Integer page,
+                                @RequestParam(required = false) Integer pageSize, RedirectAttributes redirectAttributes) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
@@ -798,40 +820,49 @@ public class ThyAuthorController {
                 id
         );
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
-        restTemplate.exchange(
-                apiBaseUrl + ControllerSettings.API_AUTHORS + "/" + id,
-                HttpMethod.DELETE,
-                entity,
-                Void.class
-        );
-        redirectAttributes.addFlashAttribute(
-                ControllerSettings.ATTR_MESSAGE,
-                ControllerSettings.MSG_AUTHOR_DELETED_SUCCESS
-        );
-        return ControllerSettings.VIEW_REDIRECT_AUTHORS;
+        try {
+            businessApiClient.exchange(
+                    apiBaseUrl + ControllerSettings.API_AUTHORS + "/" + id,
+                    HttpMethod.DELETE,
+                    entity,
+                    Void.class
+            );
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_AUTHOR_DELETED_SUCCESS);
+        } catch (Exception ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_UNEXPECTED_ERROR_RETRY_LATER);
+            log.error("Error deleting author id={}; code={}", id, error.code(), ex);
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
+        }
+        return "redirect:" + buildAuthorsBackUrl(courseId, authorId, questionBankId, page, pageSize);
     }
 
-    @GetMapping("/delete/{id}")
+    @PostMapping("/delete/{id}")
     @ResponseBody
-    public String deleteAuthorAjax(@PathVariable Long id) {
+    public String deleteAuthorAjax(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return ControllerSettings.MSG_NOT_AUTHENTICATED;
 
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
-        restTemplate.exchange(
-                apiBaseUrl + ControllerSettings.API_AUTHORS + "/" + id,
-                HttpMethod.DELETE,
-                entity,
-                Void.class
-        );
-        return ControllerSettings.MSG_AUTHOR_DELETED_AJAX;
+        try {
+            businessApiClient.exchange(
+                    apiBaseUrl + ControllerSettings.API_AUTHORS + "/" + id,
+                    HttpMethod.DELETE,
+                    entity,
+                    Void.class
+            );
+            return ControllerSettings.MSG_AUTHOR_DELETED_AJAX;
+        } catch (Exception ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_UNEXPECTED_ERROR_RETRY_LATER);
+            log.error("AJAX author deletion failed for id={}; code={}", id, error.code(), ex);
+            return error.message();
+        }
     }
 
     // ─── Author edit form ──────────────────────────────────────────────────────
 
     @GetMapping("/edit/{id}")
     public String editAuthorForm(
-            @PathVariable Long id, @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) Long courseId,
+            @PathVariable(ControllerSettings.PATH_ID) Long id, @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) Long courseId,
             @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) Long authorId,
             @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) Long questionBankId,
             @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page, @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
@@ -875,8 +906,8 @@ public class ThyAuthorController {
                     id
             );
             redirectAttributes.addFlashAttribute(
-                    ControllerSettings.ATTR_MESSAGE,
-                    ControllerSettings.MSG_AUTHOR_NOT_FOUND + id
+                    ControllerSettings.ATTR_ERROR_MESSAGE,
+                    errorTranslator.translate(ex, ControllerSettings.MSG_AUTHOR_NOT_FOUND_PLAIN).message()
             );
             return ControllerSettings.VIEW_REDIRECT_AUTHORS;
         }
@@ -886,18 +917,16 @@ public class ThyAuthorController {
                     id
             );
             sessionService.invalidateCurrentSession();
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MESSAGE,
+                    errorTranslator.translate(ex, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN).message());
             return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
         }
         catch (Exception ex) {
-            log.error(
-                    "Error loading author for edit with id {}: {}",
-                    id,
-                    ex.getMessage(),
-                    ex
-            );
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_UNEXPECTED_ERROR_RETRY_LATER);
+            log.error("Error loading author for edit with id {}; code={}", id, error.code(), ex);
             redirectAttributes.addFlashAttribute(
-                    ControllerSettings.ATTR_MESSAGE,
-                    ControllerSettings.MSG_ERROR_LOADING_AUTHOR_PREFIX + ex.getMessage()
+                    ControllerSettings.ATTR_ERROR_MESSAGE,
+                    error.message()
             );
             return ControllerSettings.VIEW_REDIRECT_AUTHORS;
         }
@@ -909,7 +938,7 @@ public class ThyAuthorController {
      */
     private void prepareAuthorData(Long id, Model model) {
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
-        AuthorDto author = restTemplate.exchange(
+        AuthorDto author = businessApiClient.exchange(
                 apiBaseUrl + ControllerSettings.API_AUTHORS + "/" + id,
                 HttpMethod.GET,
                 entity,
@@ -932,13 +961,13 @@ public class ThyAuthorController {
 
     @GetMapping("/{id}/details")
     public String showAuthorDetails(
-            @PathVariable Long id, @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) Long courseId,
+            @PathVariable(ControllerSettings.PATH_ID) Long id, @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) Long courseId,
              @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) Long authorId,
              @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) Long questionBankId,
              @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
              @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
-             @RequestParam(value = "questionsPage", required = false) Integer questionsPage,
-             @RequestParam(value = "errorsPage", required = false) Integer errorsPage,
+             @RequestParam(value = ControllerSettings.PARAM_QUESTIONS_PAGE, required = false) Integer questionsPage,
+             @RequestParam(value = ControllerSettings.PARAM_ERRORS_PAGE, required = false) Integer errorsPage,
              Model model
     ) {
         String redirect = sessionService.validateSessionOrRedirect();
@@ -999,7 +1028,7 @@ public class ThyAuthorController {
                     "Fetching author details from: {}",
                     url
             );
-            AuthorDetailsDto details = restTemplate.exchange(
+            AuthorDetailsDto details = businessApiClient.exchange(
                     url,
                     HttpMethod.GET,
                     entity,
@@ -1042,20 +1071,19 @@ public class ThyAuthorController {
             );
             populateAuthorDetailsModelFallback(
                     model,
-                    ControllerSettings.MSG_AUTHOR_NOT_FOUND_PLAIN
+                    errorTranslator.translate(ex, ControllerSettings.MSG_AUTHOR_NOT_FOUND_PLAIN).message()
             );
             return ControllerSettings.VIEW_AUTHOR_DETAILS;
         }
         catch (Exception ex) {
             log.error(
-                    "Error fetching author details for id {}: {}",
+                    "Error fetching author details for id {}",
                     id,
-                    ex.getMessage(),
                     ex
             );
             populateAuthorDetailsModelFallback(
                     model,
-                    ControllerSettings.MSG_COULD_NOT_LOAD_AUTHOR_DETAILS
+                    errorTranslator.translate(ex, ControllerSettings.MSG_COULD_NOT_LOAD_AUTHOR_DETAILS).message()
             );
             return ControllerSettings.VIEW_AUTHOR_DETAILS;
         }
@@ -1108,8 +1136,8 @@ public class ThyAuthorController {
         }
         model.addAttribute(ControllerSettings.ATTR_QUESTIONS_BY_QUESTION_BANK, pagedQuestions);
         model.addAttribute(ControllerSettings.ATTR_ERRORS_BY_QUESTION_BANK, pagedErrors);
-        model.addAttribute("questionPaginationByQuestionBank", questionPagination);
-        model.addAttribute("errorPaginationByQuestionBank", errorPagination);
+        model.addAttribute(ControllerSettings.ATTR_QUESTION_PAGINATION_BY_QUESTION_BANK, questionPagination);
+        model.addAttribute(ControllerSettings.ATTR_ERROR_PAGINATION_BY_QUESTION_BANK, errorPagination);
         model.addAttribute(
                 ControllerSettings.ATTR_LOGGED_IN_USER,
                 sessionService.getLoggedInUser()
@@ -1175,6 +1203,18 @@ public class ThyAuthorController {
         }
 
         return url.toString();
+    }
+
+    private String safeAuthorReturnUrl(String candidate) {
+        if (candidate == null || candidate.isBlank()) return "/authors";
+        try {
+            java.net.URI uri = java.net.URI.create(candidate);
+            if (uri.isAbsolute() || uri.getRawAuthority() != null
+                    || !java.util.Set.of("/authors", "/authors/", "/authors/filter").contains(uri.getPath())) return "/authors";
+            return uri.toASCIIString();
+        } catch (IllegalArgumentException ex) {
+            return "/authors";
+        }
     }
 
     /**

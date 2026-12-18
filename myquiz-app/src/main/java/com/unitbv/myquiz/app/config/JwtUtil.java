@@ -6,6 +6,7 @@ import io.jsonwebtoken.security.Keys;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Value;
+import jakarta.annotation.PostConstruct;
 import java.util.*;
 import io.jsonwebtoken.Jwts;
 import javax.crypto.SecretKey;
@@ -18,36 +19,47 @@ public class JwtUtil {
     private static final Logger log = LoggerFactory.getLogger(JwtUtil.class);
     @Value("${jwt.secret}")
     private String jwtSecret;
+    @Value("${jwt.issuer}")
+    private String jwtIssuer;
+    @Value("${jwt.audience}")
+    private String jwtAudience;
+    @Value("${jwt.expiration-ms:3600000}")
+    private long jwtExpirationMillis;
+
+    @PostConstruct
+    private void validateSecret() {
+        if (jwtSecret == null || jwtSecret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("JWT_SECRET must contain at least 32 UTF-8 bytes");
+        }
+    }
+
     private SecretKey getSecretKey() {
         if (jwtSecret == null || jwtSecret.isBlank()) {
             throw new IllegalStateException("JWT secret is not configured");
-        }
-        if (jwtSecret.length() < 32) {
-            log.atWarn().addArgument(jwtSecret.length()).log("[JwtUtil] Provided jwt.secret may be too short (length={}), consider using at least 32+ characters.");
         }
         return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
     }
     public String generateToken(String username) {
         return Jwts.builder()
                 .subject(username)
+                .issuer(jwtIssuer)
+                .audience().add(jwtAudience).and()
                 .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + 1000 * 60 * 60))
+                .expiration(new Date(System.currentTimeMillis() + jwtExpirationMillis))
                 .signWith(getSecretKey())
                 .compact();
     }
     public String extractUsername(String token) {
         log.atDebug().log("[JwtUtil] Extracting username from token");
         try {
-            String username = Jwts.parser()
-                    .verifyWith(getSecretKey())
-                    .build()
+            String username = parser()
                     .parseSignedClaims(token)
                     .getPayload()
                     .getSubject();
-            log.atDebug().addArgument(username).log("[JwtUtil] Extracted username: {}");
+            log.atDebug().log("[JwtUtil] Extracted JWT subject");
             return username;
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(e.getMessage()).log("[JwtUtil] Failed to extract username from token due to {}");
+            log.atDebug().addArgument(e.getClass().getSimpleName()).log("[JwtUtil] Failed to extract JWT subject ({})");
             throw new JwtException("Failed to extract username from token", e);
         }
     }
@@ -92,9 +104,7 @@ public class JwtUtil {
     public Set<String> extractRoles(String token) {
         log.atDebug().log("[JwtUtil] Extracting roles from token");
         try {
-            Claims claims = Jwts.parser()
-                    .verifyWith(getSecretKey())
-                    .build()
+            Claims claims = parser()
                     .parseSignedClaims(token)
                     .getPayload();
 
@@ -120,9 +130,7 @@ public class JwtUtil {
     public Set<String> extractPermissions(String token) {
         log.atDebug().log("[JwtUtil] Extracting permissions from token");
         try {
-            Claims claims = Jwts.parser()
-                    .verifyWith(getSecretKey())
-                    .build()
+            Claims claims = parser()
                     .parseSignedClaims(token)
                     .getPayload();
 
@@ -141,9 +149,7 @@ public class JwtUtil {
     }
     private boolean isTokenExpired(String token) {
         try {
-            Date expiration = Jwts.parser()
-                    .verifyWith(getSecretKey())
-                    .build()
+            Date expiration = parser()
                     .parseSignedClaims(token)
                     .getPayload()
                     .getExpiration();
@@ -154,5 +160,12 @@ public class JwtUtil {
             log.atError().setCause(e).addArgument(e.getMessage()).log("[JwtUtil] Failed to check token expiration: {}");
             return true;
         }
+    }
+
+    private io.jsonwebtoken.JwtParser parser() {
+        return Jwts.parser().verifyWith(getSecretKey())
+                .requireIssuer(jwtIssuer)
+                .requireAudience(jwtAudience)
+                .build();
     }
 }

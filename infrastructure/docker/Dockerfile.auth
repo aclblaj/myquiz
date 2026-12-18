@@ -1,0 +1,19 @@
+FROM maven:3.9.11-amazoncorretto-25 AS build
+WORKDIR /build
+# Copy all sources for compilation
+COPY myquiz-api myquiz-api
+COPY myquiz-app myquiz-app
+COPY myquiz-thymeleaf myquiz-thymeleaf
+COPY myquiz-iam myquiz-iam
+COPY myquiz-auth myquiz-auth
+COPY myquiz-error-contract myquiz-error-contract
+COPY pom.xml pom.xml
+# Compile myquiz-auth and all reactor dependencies, including the shared error contract
+RUN mvn -pl myquiz-auth -am clean install -DskipTests
+
+FROM amazoncorretto:25-alpine3.24
+WORKDIR /myquiz-auth
+RUN apk add --no-cache curl
+COPY --from=build /build/myquiz-auth/target/*.jar app.jar
+ENTRYPOINT ["java", "-jar", "app.jar"]
+EXPOSE 8090

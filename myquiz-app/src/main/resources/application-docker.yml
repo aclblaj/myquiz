@@ -2,9 +2,9 @@
 spring:
   # Database configuration for Docker container
   datasource:
-    url: jdbc:postgresql://postgres:5432/myquiz
-    username: ${SPRING_DATASOURCE_USERNAME:myquiz_user}
-    password: ${SPRING_DATASOURCE_PASSWORD:myquiz_password}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://postgres:5432/${BUSINESS_DB:myquiz_business}}
+    username: ${SPRING_DATASOURCE_USERNAME:${BUSINESS_DB_USER:myquiz_business_app}}
+    password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 20
@@ -16,7 +16,7 @@ spring:
   # JPA/Hibernate configuration
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:validate}
     show-sql: false
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     properties:
@@ -34,15 +34,9 @@ spring:
   # File upload configuration
   servlet:
     multipart:
-      max-file-size: 100MB
-      max-request-size: 100MB
+      max-file-size: ${UPLOAD_MAX_FILE_SIZE:150MB}
+      max-request-size: ${UPLOAD_MAX_REQUEST_SIZE:150MB}
       enabled: true
-
-  # Thymeleaf configuration
-  thymeleaf:
-    cache: true
-    mode: HTML
-    encoding: UTF-8
 
 # Server configuration
 server:
@@ -113,4 +107,4 @@ myquiz:
 
 # JWT Configuration
 jwt:
-  secret: ${JWT_SECRET:4a36d554f7299bd3d7080a324a3b3e68f19fba04a26c84ed97c5260bbb132996}
+  secret: ${JWT_SECRET}

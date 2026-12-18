@@ -1,8 +1,11 @@
 package com.unitbv.myquiz.thy.controller;
 
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
 import com.unitbv.myquiz.api.settings.ControllerSettings;
 import com.unitbv.myquiz.api.util.PaginationParams;
 import com.unitbv.myquiz.api.util.PaginationSupport;
+import com.unitbv.myquiz.thy.exception.ApiErrorTranslator;
+import com.unitbv.myquiz.thy.service.BusinessApiClient;
 import com.unitbv.myquiz.thy.service.SessionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,8 +18,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
@@ -31,25 +32,28 @@ public class ThyQuestionDuplicateController {
 
     private static final Logger log = LoggerFactory.getLogger(ThyQuestionDuplicateController.class);
 
-    private final RestTemplate restTemplate;
+    private final BusinessApiClient businessApiClient;
     private final SessionService sessionService;
+    private final ApiErrorTranslator errorTranslator;
 
     @Value("${MYQUIZ_API_BASE_URL}")
     private String apiBaseUrl;
 
     @Autowired
-    public ThyQuestionDuplicateController(RestTemplate restTemplate, SessionService sessionService) {
-        this.restTemplate = restTemplate;
+    public ThyQuestionDuplicateController(BusinessApiClient businessApiClient, SessionService sessionService,
+                                          ApiErrorTranslator errorTranslator) {
+        this.businessApiClient = businessApiClient;
         this.sessionService = sessionService;
+        this.errorTranslator = errorTranslator;
     }
 
     @PostMapping("/{id}/mark-resolved")
-    public String markResolved(@PathVariable Long id,
-                               @RequestParam(value = "primaryQuestionId", required = false) Long primaryQuestionId,
+    public String markResolved(@PathVariable(ControllerSettings.PATH_ID) Long id,
+                               @RequestParam(value = ControllerSettings.PARAM_PRIMARY_QUESTION_ID, required = false) Long primaryQuestionId,
                                @RequestParam(value = ControllerSettings.ATTR_BACK_URL, required = false) String backUrl,
                                @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) Long courseId,
                                @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) Long authorId,
-                               @RequestParam(value = "type", required = false) String type,
+                               @RequestParam(value = ControllerSettings.PARAM_TYPE, required = false) String type,
                                @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) Long questionBankId,
                                @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
                                @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
@@ -60,19 +64,18 @@ public class ThyQuestionDuplicateController {
         log.info("Marking duplicate link {} as resolved (primaryQuestionId: {})", id, primaryQuestionId);
         try {
             HttpEntity<Void> entity = sessionService.createAuthorizedRequest();
-            restTemplate.exchange(apiBaseUrl + ControllerSettings.API_DUPLICATES + "/" + id + "/resolve", HttpMethod.PUT, entity, Void.class);
+            businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_DUPLICATES + "/" + id + "/resolve", HttpMethod.PUT, entity, Void.class);
             redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_SUCCESS_MESSAGE, ControllerSettings.MSG_DUPLICATE_RESOLVED_SUCCESS);
             log.info("Duplicate link {} resolved successfully", id);
-        } catch (HttpClientErrorException.Forbidden ex) {
-            log.warn("Permission denied for resolving duplicate link {}", id);
-            sessionService.invalidateCurrentSession();
-            return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
-        } catch (HttpClientErrorException.NotFound ex) {
-            log.warn("Duplicate link not found with id: {}", id);
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, ControllerSettings.MSG_DUPLICATE_RESOLVED_FAILED);
         } catch (Exception ex) {
-            log.error("Error resolving duplicate link with id: {}", id, ex);
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, ControllerSettings.MSG_DUPLICATE_RESOLVED_FAILED);
+            ApiErrorTranslator.UiError error = errorTranslator.translate(
+                    ex, ControllerSettings.MSG_DUPLICATE_RESOLVED_FAILED);
+            log.error("Error resolving duplicate link with id {}; code={}", id, error.code(), ex);
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
+            if (error.code() == ApiErrorCode.AUTHENTICATION_REQUIRED) {
+                sessionService.invalidateCurrentSession();
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
         }
 
         return "redirect:" + buildRedirectUrl(primaryQuestionId, backUrl, courseId, authorId, type, questionBankId, page, pageSize);

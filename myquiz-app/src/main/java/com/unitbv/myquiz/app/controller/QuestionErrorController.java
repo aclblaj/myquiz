@@ -1,15 +1,18 @@
 package com.unitbv.myquiz.app.controller;
 
+import com.unitbv.myquiz.api.settings.ControllerSettings;
+
 import com.unitbv.myquiz.api.dto.QuestionErrorDto;
 import com.unitbv.myquiz.api.dto.QuestionErrorFilterRequestDto;
 import com.unitbv.myquiz.api.dto.QuestionErrorFilterResponseDto;
 import com.unitbv.myquiz.api.interfaces.QuestionErrorApi;
-import com.unitbv.myquiz.app.services.QuestionErrorService;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
+import com.unitbv.myquiz.app.web.ResourceNotFoundException;
+import com.unitbv.myquiz.app.services.question.QuestionErrorService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,76 +39,41 @@ public class QuestionErrorController implements QuestionErrorApi {
     @Override
     public ResponseEntity<QuestionErrorFilterResponseDto> filterErrors(@Valid @RequestBody QuestionErrorFilterRequestDto filterInput) {
         log.info("Filtering errors with input: {}", filterInput);
-        try {
-            QuestionErrorFilterResponseDto result = questionErrorService.filter(filterInput);
-            return ResponseEntity.ok(result);
-        } catch (IllegalArgumentException e) {
-            log.warn("Invalid filter input: {}", e.getMessage());
-            return ResponseEntity.badRequest().build();
-        } catch (Exception e) {
-            log.error("Error filtering errors", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        QuestionErrorFilterResponseDto result = questionErrorService.filter(filterInput);
+        return ResponseEntity.ok(result);
     }
 
     @Override
-    public ResponseEntity<Void> deleteError(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteError(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         log.info("Deleting error with id: {}", id);
-        try {
-            boolean deleted = questionErrorService.deleteErrorById(id);
-            if (!deleted) {
-                log.atDebug().addArgument(id).log("Error with id {} not found for deletion", id);
-                return ResponseEntity.notFound().build();
-            }
-            return ResponseEntity.noContent().build();
-
-        } catch (Exception e) {
-            log.error("Error deleting error with id: {}", id, e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        if (!questionErrorService.deleteErrorById(id)) {
+            throw new ResourceNotFoundException(ApiErrorCode.RESOURCE_NOT_FOUND, "question error id=" + id);
         }
+        return ResponseEntity.noContent().build();
     }
 
     @Override
-    public ResponseEntity<QuestionErrorDto> resolveError(@PathVariable Long id) {
+    public ResponseEntity<QuestionErrorDto> resolveError(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         log.info("Resolving error with id: {}", id);
-        try {
-            QuestionErrorDto result = questionErrorService.resolveErrorById(id);
-            return ResponseEntity.ok(result);
-        } catch (IllegalArgumentException e) {
-            log.warn("Error not found: {}", e.getMessage());
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
-            log.error("Error resolving error with id: {}", id, e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        QuestionErrorDto result = questionErrorService.resolveErrorById(id);
+        return ResponseEntity.ok(result);
     }
 
     @Override
-    public ResponseEntity<QuestionErrorDto> getErrorById(@PathVariable Long id) {
+    public ResponseEntity<QuestionErrorDto> getErrorById(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         log.info("Getting error with id: {}", id);
-        try {
-            QuestionErrorDto result = questionErrorService.getErrorById(id);
-            if (result == null) {
-                log.atDebug().addArgument(id).log("Error with id {} not found", id);
-                return ResponseEntity.notFound().build();
-            }
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            log.error("Error getting error with id: {}", id, e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        QuestionErrorDto result = questionErrorService.getErrorById(id);
+        if (result == null) {
+            throw new ResourceNotFoundException(ApiErrorCode.RESOURCE_NOT_FOUND, "question error id=" + id);
         }
+        return ResponseEntity.ok(result);
     }
 
     @Override
     public ResponseEntity<List<QuestionErrorDto>> getAllErrors() {
         log.info("Getting all errors");
-        try {
-            List<QuestionErrorDto> result = questionErrorService.getAllErrors();
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            log.error("Error getting all errors", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        List<QuestionErrorDto> result = questionErrorService.getAllErrors();
+        return ResponseEntity.ok(result);
     }
 }
 

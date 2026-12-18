@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Recompute Feedback Message Display -->
+<div th:fragment="recompute-feedback(message)">
+    <div th:if="${message != null and #strings.contains(message, 'Recompute started:')}" class="recompute-feedback-box">
+        <div class="recompute-feedback-header">🔄 Duplicate Recompute Completed</div>
+        <div class="recompute-feedback-grid">
+            <div class="recompute-feedback-item" th:each="part : ${#strings.arraySplit(message, '|')}">
+                <div class="recompute-feedback-key" th:text="${#strings.trim(#strings.substringBefore(part, ':'))}">
+                    Metric
+                </div>
+                <div class="recompute-feedback-value" th:text="${#strings.trim(#strings.substringAfter(part, ':'))}">
+                    Value
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

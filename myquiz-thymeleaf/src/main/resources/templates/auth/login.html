@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login</title>
+    <link rel="stylesheet" th:href="@{/css/styles.css}" />
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<main id="main-content" class="container auth-page ui-content">
+    <div class="login-container auth-card">
+        <h1 class="auth-title">🔐 Login</h1>
+        <form th:action="@{/auth/login}" method="post" class="auth-form">
+            <div th:if="${loginError}" class="error-message auth-message ui-notice ui-notice-error" role="alert" th:text="${errorMessage != null ? errorMessage : 'Invalid username or password'}">Invalid username or password</div>
+            <div class="form-grid auth-grid">
+                <div class="form-group">
+                    <label for="login-username" class="form-label">Username</label>
+                    <input type="text" id="login-username" name="username" th:value="${username}" autocomplete="username" required class="form-input" />
+                </div>
+                <div class="form-group">
+                    <label for="login-password" class="form-label">Password</label>
+                    <input type="password" id="login-password" name="password" autocomplete="current-password" required class="form-input" />
+                </div>
+            </div>
+            <div class="form-actions auth-actions">
+                <button type="submit" class="btn btn-save auth-primary-btn">🔐 Login</button>
+                <a th:href="@{/auth/register}" class="btn btn-new">📝 Register</a>
+            </div>
+        </form>
+    </div>
+</main>
+
+</body>
+</html>

@@ -6,79 +6,78 @@
     <title>Edit Role - MyQuiz</title>
     <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
 </head>
-<body>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
     <div th:insert="~{fragments/navigation::menu}"></div>
 
-    <div class="container">
-        <h1>Edit Role</h1>
+    <main id="main-content" class="container mt-3 ui-content">
+        <header th:replace="~{fragments/ui :: page-header('✏️ Edit Role', 'Update role details and manage assigned permissions.')}"></header>
 
-        <div th:if="${!menuPermissions['canManageRoles']}" class="error-message">
+        <div th:if="${menuPermissions != null and !menuPermissions['canManageRoles']}" class="alert mt-3 ui-notice ui-notice-info" role="status">
             You do not have permission to manage roles.
         </div>
 
-        <div th:if="${param.error}" class="error-message" th:text="${param.error}">Error</div>
+        <div th:if="${param.error}" class="alert mt-3 ui-notice ui-notice-error" th:text="${param.error}" role="status">Error</div>
 
-        <div th:if="${menuPermissions['canManageRoles']}" class="form-container">
-            <h3>Role Information</h3>
+        <div th:if="${menuPermissions == null or menuPermissions['canManageRoles']}" class="form-container mt-3">
+            <h2>Role Information</h2>
             <form th:action="@{/admin/roles/{id}/update(id=${role.id})}" method="post" class="form-grid">
                 <div class="form-group">
                     <label for="name" class="form-label">Role Name *</label>
-                    <input type="text" id="name" name="name" th:value="${role.name}" required maxlength="50" class="form-input">
+                    <input type="text" id="name" name="name" th:value="${submittedRoleName != null ? submittedRoleName : (role != null ? role.name : '')}" required maxlength="50" class="form-input">
                 </div>
                 <div class="form-group">
                     <label for="description" class="form-label">Description *</label>
                     <textarea id="description" name="description" required rows="3" maxlength="255" class="form-textarea"
-                              th:text="${role.description}"></textarea>
+                              th:text="${submittedRoleDescription != null ? submittedRoleDescription : (role != null ? role.description : '')}"></textarea>
                 </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-save">💾 Update Role</button>
+                <div class="form-actions mt-3">
+                    <button type="submit" class="btn btn-primary">💾 Update Role</button>
                     <a th:href="@{/admin/roles}" class="btn btn-outline">✖️ Cancel</a>
                 </div>
             </form>
 
-            <h3 style="color:#1e40af;margin-top:1.5rem;">Manage Permissions</h3>
+            <h2 class="u-color-1e40af u-margin-top-1-5rem">Manage Permissions</h2>
 
-            <div class="permissions-section">
-                <h3>Assign Permissions</h3>
-                <div class="permissions-grid">
-                    <div th:each="permission : ${allPermissions}" class="permission-item">
+            <div class="permissions-section mt-3">
+                <div class="permissions-grid" th:if="${allPermissions != null}">
+                    <div th:each="permission : ${allPermissions}" class="permission-item card mb-2 u-display-flex u-justify-content-space-between u-align-items-center">
                         <div class="permission-info">
-                            <strong th:text="${permission.name}">PERMISSION_NAME</strong>
-                            <small th:text="${permission.description}">Description</small>
-                            <span class="badge" th:text="${permission.action}">READ</span>
+                            <strong th:text="${permission.name != null ? permission.name : '-'}">PERMISSION_NAME</strong> -
+                            <small th:text="${permission.description != null ? permission.description : ''}">Description</small>
+                            <span class="badge" th:text="${permission.action != null ? permission.action : '-'}">READ</span>
                         </div>
 
                         <div class="permission-actions">
-                            <form th:if="${rolePermissions.contains(permission.name)}"
+                            <form th:if="${rolePermissions != null and rolePermissions.contains(permission.name)}"
                                   th:action="@{/admin/roles/{roleId}/permissions/{permId}/remove(roleId=${role.id}, permId=${permission.id})}"
-                                  method="post" style="display:inline;">
-                                <button type="submit" class="btn btn-small btn-delete">🗑️ Remove</button>
+                                  method="post" class="inline-form">
+                                <button type="submit" class="btn btn-delete">🗑️ Remove</button>
                             </form>
 
-                            <form th:unless="${rolePermissions.contains(permission.name)}"
+                            <form th:unless="${rolePermissions != null and rolePermissions.contains(permission.name)}"
                                   th:action="@{/admin/roles/{roleId}/permissions/assign(roleId=${role.id})}"
-                                  method="post" style="display:inline;">
+                                  method="post" class="inline-form">
                                 <input type="hidden" name="permissionId" th:value="${permission.id}">
-                                <button type="submit" class="btn btn-small btn-new">➕ Assign</button>
+                                <button type="submit" class="btn btn-primary">➕ Assign</button>
                             </form>
                         </div>
                     </div>
-                    <p th:if="${allPermissions == null or allPermissions.isEmpty()}" class="no-data">No permissions available</p>
+                    <p th:if="${allPermissions == null || #lists.isEmpty(allPermissions)}" class="list-empty-message">No permissions available</p>
                 </div>
             </div>
 
-            <div class="info-box">
-                <p><strong>Current Permissions:</strong>
+            <div class="card mt-3">
+                <p class="m-0"><strong>Current Permissions:</strong>
                     <span th:if="${rolePermissions != null}" th:text="${#sets.size(rolePermissions)}">0</span>
                     <span th:unless="${rolePermissions != null}">0</span>
                 </p>
             </div>
         </div>
 
-        <div class="actions">
+        <div class="actions mt-3">
             <a th:href="@{/admin/roles}" class="btn btn-outline">↩️ Back to Role List</a>
         </div>
-    </div>
+    </main>
 </body>
 </html>
-

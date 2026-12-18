@@ -1,11 +1,13 @@
 package com.unitbv.myquiz.app.mapper;
 
-import com.unitbv.myquiz.api.dto.AuthorInfo;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankService;
+
 import com.unitbv.myquiz.api.dto.QuestionDuplicateDto;
 import com.unitbv.myquiz.api.settings.ControllerSettings;
 import com.unitbv.myquiz.app.entities.Question;
 import com.unitbv.myquiz.app.entities.QuestionBank;
 import com.unitbv.myquiz.app.entities.QuestionDuplicate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,11 +18,30 @@ import org.springframework.stereotype.Component;
 @Component
 public class QuestionDuplicateMapper {
 
+    private final AuthorMapper authorMapper;
+
+    @Autowired
+    public QuestionDuplicateMapper(AuthorMapper authorMapper) {
+        this.authorMapper = authorMapper;
+    }
+
     public QuestionDuplicateDto toDuplicateDto(QuestionDuplicate duplicateLink, Question question) {
+        if (duplicateLink == null || question == null) {
+            return null;
+        }
+        Question firstQuestion = duplicateLink.getQuestion();
+        Question secondQuestion = duplicateLink.getDuplicateQuestion();
+        Long questionId = question.getId();
+        if (questionId == null
+                || firstQuestion == null || firstQuestion.getId() == null
+                || secondQuestion == null || secondQuestion.getId() == null
+                || (!questionId.equals(firstQuestion.getId()) && !questionId.equals(secondQuestion.getId()))) {
+            return null;
+        }
         QuestionDuplicateDto duplicateDto = new QuestionDuplicateDto();
-        duplicateDto.setId(duplicateLink != null ? duplicateLink.getId() : null);
-        duplicateDto.setDuplicateLinkId(duplicateLink != null ? duplicateLink.getId() : null);
-        duplicateDto.setStatus(duplicateLink != null && duplicateLink.getStatus() != null
+        duplicateDto.setId(duplicateLink.getId());
+        duplicateDto.setDuplicateLinkId(duplicateLink.getId());
+        duplicateDto.setStatus(duplicateLink.getStatus() != null
                 ? duplicateLink.getStatus() : ControllerSettings.DUPLICATE_STATUS_OPEN);
         duplicateDto.setQuestionId(question.getId());
         duplicateDto.setType(question.getType());
@@ -33,33 +54,20 @@ public class QuestionDuplicateMapper {
         duplicateDto.setRow(question.getCrtNo());
 
         // Populate both questions in the duplicate pair for display
-        if (duplicateLink != null) {
-            Question q1 = duplicateLink.getQuestion();
-            Question q2 = duplicateLink.getDuplicateQuestion();
-            setQuestion1Data(
-                    q1,
-                    duplicateDto
-            );
-            setQuestion2Data(
-                    q2,
-                    duplicateDto
-            );
-        }
+        setQuestion1Data(firstQuestion, duplicateDto);
+        setQuestion2Data(secondQuestion, duplicateDto);
 
-        if (question.getQuestionBankAuthor() != null) {
-            if (question.getQuestionBankAuthor().getQuestionBank() != null) {
-                QuestionBank questionBank = question.getQuestionBankAuthor().getQuestionBank();
+        var questionBankAuthor = question.getQuestionBankAuthor();
+        if (questionBankAuthor != null) {
+            QuestionBank questionBank = questionBankAuthor.getQuestionBank();
+            if (questionBank != null) {
                 duplicateDto.setQuestionBankName(questionBank.getName());
                 if (questionBank.getCourse() != null) {
                     duplicateDto.setCourse(questionBank.getCourse().getCourse());
                 }
             }
-            if (question.getQuestionBankAuthor().getAuthor() != null) {
-                duplicateDto.setAuthor(AuthorInfo.builder()
-                        .id(question.getQuestionBankAuthor().getAuthor().getId())
-                        .name(question.getQuestionBankAuthor().getAuthor().getName())
-                        .initials(question.getQuestionBankAuthor().getAuthor().getInitials())
-                        .build());
+            if (questionBankAuthor.getAuthor() != null) {
+                duplicateDto.setAuthor(authorMapper.toSummaryDto(questionBankAuthor.getAuthor()));
             }
         }
 

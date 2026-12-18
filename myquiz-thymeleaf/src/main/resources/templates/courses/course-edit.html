@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Course</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 ui-content">
+    <header th:replace="~{fragments/ui :: page-header(${courseId != null ? '✏️ Edit Course: ' + course.course : '➕ Create New Course'}, 'Update course details and study period, then save your changes.')}"></header>
+
+    <div th:replace="~{fragments/ui :: notice(${message}, 'success')}"></div>
+    <div th:replace="~{fragments/ui :: notice(${errorMessage}, 'error')}"></div>
+
+    <div class="form-container mt-3">
+        <h2>Course details</h2>
+        <form th:action="${courseId != null ? '/courses/edit/' + courseId : '/courses'}" th:object="${course}" method="post">
+            <input type="hidden" name="id" th:value="${courseId}">
+            <input type="hidden" name="selectedCourseId" th:value="${selectedCourseId}">
+            <input type="hidden" name="selectedYear" th:value="${selectedYear}">
+            <input type="hidden" name="page" th:value="${currentPage}">
+            <input type="hidden" name="pageSize" th:value="${pageSize}">
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="course" class="form-label">Course Name:</label>
+                    <input type="text" id="course" th:field="*{course}" required class="form-input" placeholder="Enter course name" />
+                </div>
+                <div class="form-group">
+                    <label for="description" class="form-label">Description:</label>
+                    <input type="text" id="description" th:field="*{description}" class="form-input" placeholder="Enter course description" />
+                </div>
+                <div class="form-grid-2col">
+                    <div class="form-group">
+                        <label for="universityYear" class="form-label">University Year:</label>
+                        <input type="text" id="universityYear" th:field="*{universityYear}" class="form-input" placeholder="e.g., 2024-2025" />
+                    </div>
+                    <div class="form-group">
+                        <label for="semester" class="form-label">Semester:</label>
+                        <input type="text" id="semester" th:field="*{semester}" class="form-input" placeholder="e.g., 1, 2" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-actions mt-3">
+                <button type="submit" th:if="${menuPermissions == null or menuPermissions['canModifyCourse']}" class="btn btn-primary" th:text="${courseId != null ? '💾 Update Course' : '➕ Create Course'}">Save</button>
+                <a th:href="@{/courses(selectedCourseId=${selectedCourseId},selectedYear=${selectedYear},page=${currentPage},pageSize=${pageSize})}" class="btn btn-outline">Cancel</a>
+            </div>
+        </form>
+    </div>
+</main>
+
+</body>
+</html>

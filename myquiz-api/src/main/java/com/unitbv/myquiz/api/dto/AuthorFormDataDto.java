@@ -18,7 +18,7 @@ import java.util.List;
 @ToString
 public class AuthorFormDataDto {
 	private List<QuestionBankDto> questionBankDtos;
-	private List<AuthorInfo> authorsList;
+	private List<AuthorSummaryDto> authorsList;
 	private AuthorDto author;
 }
 

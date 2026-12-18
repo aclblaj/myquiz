@@ -1,18 +1,15 @@
 package com.unitbv.myquiz.app.mapper;
 
-import com.unitbv.myquiz.api.dto.AuthorInfo;
 import com.unitbv.myquiz.api.dto.QuestionDto;
 import com.unitbv.myquiz.api.dto.QuestionUpsertDto;
-import com.unitbv.myquiz.app.entities.Author;
 import com.unitbv.myquiz.app.entities.Question;
-import com.unitbv.myquiz.app.entities.QuestionBankAuthor;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
-@Mapper(componentModel = "spring")
+@Mapper(componentModel = "spring", uses = AuthorMapper.class)
 public interface QuestionMapper {
 
-    @Mapping(target = "author", source = "questionBankAuthor")
+    @Mapping(target = "author", source = "questionBankAuthor.author")
     @Mapping(target = "questionBankName", source = "questionBankAuthor.questionBank.name")
     @Mapping(target = "questionBankId", source = "questionBankAuthor.questionBank.id")
     @Mapping(target = "course", source = "questionBankAuthor.questionBank.course.course")
@@ -44,21 +41,6 @@ public interface QuestionMapper {
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     Question toEntity(QuestionUpsertDto dto);
-
-    /**
-     * Custom mapping helper for extracting AuthorInfo from QuestionBankAuthor.
-     */
-    default AuthorInfo mapAuthor(QuestionBankAuthor qba) {
-        if (qba == null || qba.getAuthor() == null) {
-            return null;
-        }
-        Author author = qba.getAuthor();
-        return AuthorInfo.builder()
-                .id(author.getId())
-                .name(author.getName())
-                .initials(author.getInitials())
-                .build();
-    }
 
     /**
      * Helper method to map answerReferenceText after the main mapping (retained for backward compatibility).

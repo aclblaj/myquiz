@@ -4,17 +4,19 @@ import com.unitbv.myquiz.api.dto.QuestionDto;
 import com.unitbv.myquiz.app.entities.Question;
 import com.unitbv.myquiz.app.entities.QuestionDuplicate;
 import com.unitbv.myquiz.app.entities.QuestionError;
-import com.unitbv.myquiz.app.services.MyUtil;
+import com.unitbv.myquiz.app.util.MyUtil;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 class QuestionDtoEnricherTest {
 
-    private final QuestionDtoEnricher enricher = new QuestionDtoEnricher(new QuestionDuplicateMapper());
+    private final QuestionDtoEnricher enricher = new QuestionDtoEnricher(
+            new QuestionDuplicateMapper(mock(AuthorMapper.class)));
 
     @Test
     void enrichWithErrors_excludesDuplicateValidationErrorsFromErrorList() {

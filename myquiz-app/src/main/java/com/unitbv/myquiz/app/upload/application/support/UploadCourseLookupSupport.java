@@ -1,7 +1,7 @@
 package com.unitbv.myquiz.app.upload.application.support;
 
 import com.unitbv.myquiz.api.dto.CourseDto;
-import com.unitbv.myquiz.app.services.CourseService;
+import com.unitbv.myquiz.app.services.course.CourseService;
 import org.springframework.stereotype.Component;
 
 @Component

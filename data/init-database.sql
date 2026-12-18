@@ -1,9 +1,11 @@
 -- =====================================================
 -- MyQuiz Database Initialization Script
 -- =====================================================
--- Purpose: Complete initial database setup for MyQuiz
--- Includes: Admin user, role/permission system
--- Run once: On first deployment or clean database setup
+-- Legacy combined initialization script.
+-- New clean installations use init-business-database.sql and
+-- init-iam-database.sql with infrastructure/docker/postgres/01-provision-databases.sh.
+-- Do not attach this script to new deployments: IAM and business data belong in
+-- separate databases. Retained temporarily for operators of existing installs.
 -- =====================================================
 
 -- =====================================================
@@ -24,18 +26,20 @@ CREATE TABLE IF NOT EXISTS users (
 -- Create permissions table
 CREATE TABLE IF NOT EXISTS permissions (
     permission_id BIGSERIAL PRIMARY KEY,
-    name VARCHAR(50) NOT NULL UNIQUE,
+    name VARCHAR(50) NOT NULL,
     description VARCHAR(255),
     resource VARCHAR(50),
-    action VARCHAR(10) NOT NULL CHECK (action IN ('READ', 'MODIFY'))
+    action VARCHAR(10) NOT NULL CHECK (action IN ('READ', 'MODIFY')),
+    CONSTRAINT permissions_name_key UNIQUE (name)
 );
 
 -- Create roles table
 CREATE TABLE IF NOT EXISTS roles (
     role_id BIGSERIAL PRIMARY KEY,
-    name VARCHAR(50) NOT NULL UNIQUE,
+    name VARCHAR(50) NOT NULL,
     description VARCHAR(255),
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT roles_name_key UNIQUE (name)
 );
 
 -- Create user_roles junction table
@@ -181,25 +185,11 @@ WHERE r.name = 'CONTENT_MANAGER' AND p.name IN (
 ON CONFLICT DO NOTHING;
 
 -- =====================================================
--- PART 5: Create Default Admin User
--- =====================================================
--- Clean-install source of truth: create default admin user here.
--- Username: admin
--- Password: admin
--- BCrypt hash generated for "admin":
--- $2a$10$EblZqNptyYvcLm/VwDCVAuBjzZOI7khzdyGPBr08PpIi0na624b3.
--- Idempotent insert keeps existing users untouched.
+-- PART 5: Administrator bootstrap
+-- No default administrator password is stored in this SQL script.
+-- myquiz-iam creates the account only when IAM_BOOTSTRAP_ADMIN_PASSWORD
+-- is provided through external configuration.
 
-INSERT INTO users (username, email, hashed_password, enabled)
-VALUES (
-    'admin',
-    'admin@myquiz.local',
-    '$2a$10$EblZqNptyYvcLm/VwDCVAuBjzZOI7khzdyGPBr08PpIi0na624b3.',
-    true
-)
-ON CONFLICT (username) DO NOTHING;
-
--- =====================================================
 -- PART 6: Assign ADMINISTRATOR Role to Admin User (if exists)
 -- =====================================================
 -- This will assign the role if admin user exists from a previous initialization
@@ -289,10 +279,8 @@ BEGIN
     RAISE NOTICE 'ADMINISTRATOR permissions: %', admin_perm_count;
     RAISE NOTICE 'Admin user role: %', admin_role;
     RAISE NOTICE '========================================';
-    RAISE NOTICE 'Default Login Credentials:';
-    RAISE NOTICE '  Username: admin';
-    RAISE NOTICE '  Password: admin';
-    RAISE NOTICE '========================================';
+    RAISE NOTICE 'Administrator bootstrap uses IAM_BOOTSTRAP_ADMIN_PASSWORD';
+    RAISE NOTICE 'No default administrator credentials are configured';
 END $$;
 
 -- =====================================================
@@ -310,9 +298,11 @@ ALTER TABLE IF EXISTS question_bank ADD CONSTRAINT question_bank_study_year_chec
         'Y2020_2021',
         'Y2021_2022',
         'Y2022_2023',
+        'Y2023_2024',
         'Y2024_2025',
         'Y2025_2026',
-        'Y2026_2027'
+        'Y2026_2027',
+        'Y2027_2028'
     ));
 
 -- =====================================================

@@ -1,6 +1,6 @@
 package com.unitbv.myquiz.app.upload.application.support;
 
-import com.unitbv.myquiz.app.services.FileService;
+import com.unitbv.myquiz.app.services.files.FileService;
 import com.unitbv.myquiz.app.util.FileValidator;
 import org.springframework.stereotype.Component;
 
@@ -35,7 +35,7 @@ public class ArchiveProcessingSupport {
         try {
             fileService.unzipAndRenameExcelFiles(archiveFilePath, tempDir);
         } catch (ZipException e) {
-            throw new IllegalArgumentException("Invalid or unsupported ZIP archive: " + e.getMessage(), e);
+            throw new IllegalArgumentException("Invalid or unsupported ZIP archive", e);
         }
     }
 

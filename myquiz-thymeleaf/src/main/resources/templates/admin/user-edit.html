@@ -6,72 +6,77 @@
     <title>Edit User - MyQuiz</title>
     <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
 </head>
-<body>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
     <div th:insert="~{fragments/navigation::menu}"></div>
 
-    <div class="container">
-        <h1 class="list-page-title">Edit User</h1>
+    <main id="main-content" class="container mt-3 list-page-compact ui-content">
+        <header th:replace="~{fragments/ui :: page-header('✏️ Edit User', 'Review account details and manage assigned roles.')}"></header>
 
-        <div th:if="${error}" class="error-message" th:text="${error}"></div>
+        <div th:replace="~{fragments/ui :: notice(${error}, 'error')}"></div>
+        <div th:replace="~{fragments/ui :: notice(${message}, 'success')}"></div>
 
-        <div class="form-container">
-            <h3>User Information</h3>
-            <table class="detail-table">
+        <div class="form-container mt-3" th:if="${user != null}">
+            <h2>User Information</h2>
+            <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="detail-table">
                 <tr>
-                    <th>Username</th>
-                    <td th:text="${user.username}">admin</td>
+                    <th scope="row">Username</th>
+                    <td th:text="${user.username != null ? user.username : '-'}">admin</td>
                 </tr>
                 <tr>
-                    <th>Email</th>
-                    <td th:text="${user.email}">admin@test.com</td>
+                    <th scope="row">Email</th>
+                    <td th:text="${user.email != null ? user.email : '-'}">admin@test.com</td>
                 </tr>
                 <tr>
-                    <th>Status</th>
+                    <th scope="row">Status</th>
                     <td>
-                        <span th:if="${user.enabled}" class="status-active">Active</span>
-                        <span th:unless="${user.enabled}" class="status-inactive">Disabled</span>
+                        <span th:if="${user.enabled}" class="badge badge-success">Active</span>
+                        <span th:unless="${user.enabled}" class="badge badge-warn">Disabled</span>
                     </td>
                 </tr>
                 <tr>
-                    <th>Created</th>
+                    <th scope="row">Created</th>
                     <td th:text="${user.createdAt != null ? user.createdAt : 'N/A'}">2024-01-01</td>
                 </tr>
-            </table>
+            </table></div>
 
-            <h3 style="color:#1e40af;margin-top:1.25rem;">Manage Roles</h3>
+            <h2 class="u-color-1e40af u-margin-top-1-25rem">Manage Roles</h2>
 
-            <div th:if="${!menuPermissions['canManageUsers']}" class="error-message">
+            <div th:if="${menuPermissions != null and !menuPermissions['canManageUsers']}" class="alert mt-3 ui-notice ui-notice-info" role="status">
                 You do not have permission to manage user roles.
             </div>
 
-            <div th:if="${menuPermissions['canManageUsers']}" class="roles-section">
-                <div class="roles-list">
-                    <div th:each="role : ${allRoles}" class="role-item">
-                        <span th:text="${role.name}">ROLE_NAME</span>
-                        <span th:if="${userRoles.contains(role.name)}" class="badge badge-success">Assigned</span>
+            <div th:if="${menuPermissions == null or menuPermissions['canManageUsers']}" class="roles-section mt-3">
+                <div class="roles-list" th:if="${allRoles != null}">
+                    <div th:each="role : ${allRoles}" class="role-item card mb-2 u-display-flex u-justify-content-space-between u-align-items-center">
+                        <div>
+                            <strong th:text="${role.name != null ? role.name : '-'}">ROLE_NAME</strong>
+                            <span th:if="${userRoles != null and userRoles.contains(role.name)}" class="badge badge-success">Assigned</span>
+                        </div>
 
-                        <form th:if="${userRoles.contains(role.name)}"
-                              th:action="@{/admin/users/{userId}/roles/{roleId}/remove(userId=${user.id}, roleId=${role.id})}"
-                              method="post" style="display:inline;">
-                            <button type="submit" class="btn btn-delete">🗑️ Remove</button>
-                        </form>
+                        <div>
+                            <form th:if="${userRoles != null and userRoles.contains(role.name)}"
+                                  th:action="@{/admin/users/{userId}/roles/{roleId}/remove(userId=${user.id}, roleId=${role.id})}"
+                                  method="post" class="inline-form">
+                                <button type="submit" class="btn btn-delete">🗑️ Remove</button>
+                            </form>
 
-                        <form th:unless="${userRoles.contains(role.name)}"
-                              th:action="@{/admin/users/{userId}/roles/assign(userId=${user.id})}"
-                              method="post" style="display:inline;">
-                            <input type="hidden" name="roleId" th:value="${role.id}">
-                            <button type="submit" class="btn btn-new">➕ Assign</button>
-                        </form>
+                            <form th:unless="${userRoles != null and userRoles.contains(role.name)}"
+                                  th:action="@{/admin/users/{userId}/roles/assign(userId=${user.id})}"
+                                  method="post" class="inline-form">
+                                <input type="hidden" name="roleId" th:value="${role.id}">
+                                <button type="submit" class="btn btn-primary">➕ Assign</button>
+                            </form>
+                        </div>
                     </div>
-                    <p th:if="${allRoles == null or allRoles.isEmpty()}" class="no-data">No roles available</p>
+                    <p th:if="${allRoles == null || #lists.isEmpty(allRoles)}" class="list-empty-message">No roles available</p>
                 </div>
             </div>
         </div>
 
-        <div class="actions">
+        <div class="actions mt-3">
             <a th:href="@{/admin/users}" class="btn btn-outline">↩️ Back to User List</a>
         </div>
-    </div>
+    </main>
 </body>
 </html>
-

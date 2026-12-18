@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyQuizz</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+<div th:insert="~{fragments/auth-menu::authmenu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <header th:replace="~{fragments/ui :: page-header('MyQuizz Application!', 'Choose a workspace to manage and review your quiz data.')}"></header>
+</main>
+
+</body>
+</html>

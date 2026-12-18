@@ -1,8 +1,8 @@
 package com.unitbv.myquiz.app.controller;
 
 import com.unitbv.myquiz.api.dto.AuthorDto;
-import com.unitbv.myquiz.api.dto.AuthorInfo;
-import com.unitbv.myquiz.api.dto.CourseInfo;
+import com.unitbv.myquiz.api.dto.AuthorSummaryDto;
+import com.unitbv.myquiz.api.dto.CourseOptionDto;
 import com.unitbv.myquiz.api.dto.DuplicateUnlinkRequestDto;
 import com.unitbv.myquiz.api.dto.QuestionBankDto;
 import com.unitbv.myquiz.api.dto.QuestionCorrectionDto;
@@ -15,15 +15,18 @@ import com.unitbv.myquiz.api.settings.ControllerSettings;
 import com.unitbv.myquiz.api.types.QuestionType;
 import com.unitbv.myquiz.api.util.PaginationParams;
 import com.unitbv.myquiz.api.util.PaginationSupport;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
 import com.unitbv.myquiz.app.entities.QuestionBankAuthor;
-import com.unitbv.myquiz.app.services.AuthorService;
-import com.unitbv.myquiz.app.services.CourseService;
-import com.unitbv.myquiz.app.services.FilterOptionsService;
-import com.unitbv.myquiz.app.services.QuestionBankAuthorService;
-import com.unitbv.myquiz.app.services.QuestionBankService;
-import com.unitbv.myquiz.app.services.QuestionCorrectionService;
-import com.unitbv.myquiz.app.services.QuestionService;
-import com.unitbv.myquiz.app.services.DuplicateUnlinkResult;
+import com.unitbv.myquiz.app.services.author.AuthorService;
+import com.unitbv.myquiz.app.services.course.CourseService;
+import com.unitbv.myquiz.app.services.filter.FilterOptionsService;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankAuthorService;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankService;
+import com.unitbv.myquiz.app.services.question.QuestionCorrectionService;
+import com.unitbv.myquiz.app.services.question.QuestionService;
+import com.unitbv.myquiz.app.services.duplicate.DuplicateUnlinkResult;
+import com.unitbv.myquiz.app.exception.ApiException;
+import com.unitbv.myquiz.app.exception.InvalidRequestException;
 import com.unitbv.myquiz.app.web.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
@@ -73,122 +76,68 @@ public class QuestionController implements QuestionApi {
     @Override
     public ResponseEntity<List<QuestionDto>> getAllQuestions() {
         log.atInfo().log("Getting all questions");
-        try {
-            List<QuestionDto> questions = questionService.getAllQuestions();
-            return ResponseEntity.ok(questions != null ? questions : new ArrayList<>());
-        }
-        catch (Exception e) {
-            log.atError().setCause(e).log("Error getting all questions");
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        List<QuestionDto> questions = questionService.getAllQuestions();
+        return ResponseEntity.ok(questions != null ? questions : new ArrayList<>());
     }
 
     @Override
-    public ResponseEntity<QuestionDto> getQuestionById(@PathVariable Long id) {
+    public ResponseEntity<QuestionDto> getQuestionById(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         log.atInfo().addArgument(id).log("Getting question by id: {}");
-        try {
-            QuestionDto question = questionService.getQuestionById(id);
-            if (question == null) {
-                return ResponseEntity.notFound().build();
-            }
-            return ResponseEntity.ok(question);
+        QuestionDto question = questionService.getQuestionById(id);
+        if (question == null) {
+            throw new ResourceNotFoundException(ApiErrorCode.QUESTION_NOT_FOUND, "question id=" + id);
         }
-        catch (ResourceNotFoundException e) {
-            log.atWarn().addArgument(id).log(ControllerSettings.LOG_QUESTION_NOT_FOUND);
-            return ResponseEntity.notFound().build();
-        }
-        catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).log("Error getting question by id: {}");
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        return ResponseEntity.ok(question);
     }
 
     @Override
     public ResponseEntity<QuestionDto> createQuestion(@Valid @RequestBody QuestionUpsertDto questionDto) {
         log.atInfo().log("Creating new question");
-        try {
-            if (questionDto == null) {
-                log.atWarn().log("Received null question data");
-                return ResponseEntity.badRequest().build();
-            }
-            QuestionDto createdQuestion = questionService.createQuestion(questionDto);
-            if (createdQuestion == null) {
-                log.atError().log("Service returned null after creating question");
-                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-            }
-            return ResponseEntity.status(HttpStatus.CREATED).body(createdQuestion);
+        if (questionDto == null) {
+            throw new InvalidRequestException("question payload is required");
         }
-        catch (Exception e) {
-            log.atError().setCause(e).log("Error creating question");
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        QuestionDto createdQuestion = questionService.createQuestion(questionDto);
+        if (createdQuestion == null) {
+            throw new ApiException(ApiErrorCode.INTERNAL_ERROR, "Question service returned null after create");
         }
+        return ResponseEntity.status(HttpStatus.CREATED).body(createdQuestion);
     }
 
     @Override
-    public ResponseEntity<QuestionDto> updateQuestion(@PathVariable Long id, @Valid @RequestBody QuestionUpsertDto questionDto) {
+    public ResponseEntity<QuestionDto> updateQuestion(@PathVariable(ControllerSettings.PATH_ID) Long id, @Valid @RequestBody QuestionUpsertDto questionDto) {
         log.atInfo().addArgument(id).log("Updating question with id: {}");
-        try {
-            if (questionDto == null) {
-                log.atWarn().addArgument(id).log("Received null question data for update id: {}");
-                return ResponseEntity.badRequest().build();
-            }
-            QuestionDto updatedQuestion = questionService.updateQuestion(id, questionDto);
-            if (updatedQuestion == null) {
-                return ResponseEntity.notFound().build();
-            }
-            return ResponseEntity.ok(updatedQuestion);
+        if (questionDto == null) {
+            throw new InvalidRequestException("question payload is required for id=" + id);
         }
-        catch (ResourceNotFoundException e) {
-            log.atWarn().addArgument(id).log(ControllerSettings.LOG_QUESTION_NOT_FOUND);
-            return ResponseEntity.notFound().build();
+        QuestionDto updatedQuestion = questionService.updateQuestion(id, questionDto);
+        if (updatedQuestion == null) {
+            throw new ResourceNotFoundException(ApiErrorCode.QUESTION_NOT_FOUND, "question id=" + id);
         }
-        catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).log("Error updating question with id: {}");
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        return ResponseEntity.ok(updatedQuestion);
     }
 
     @Override
-    public ResponseEntity<Void> deleteQuestion(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteQuestion(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         log.atInfo().addArgument(id).log("Deleting question with id: {}");
-        try {
-            boolean deleted = questionService.deleteQuestion(id);
-            if (!deleted) {
-                log.atDebug().addArgument(id).log("Question not found for deletion: {}");
-                return ResponseEntity.notFound().build();
-            }
-            return ResponseEntity.noContent().build();
+        if (!questionService.deleteQuestion(id)) {
+            throw new ResourceNotFoundException(ApiErrorCode.QUESTION_NOT_FOUND, "question id=" + id);
         }
-        catch (ResourceNotFoundException e) {
-            log.atWarn().addArgument(id).log(ControllerSettings.LOG_QUESTION_NOT_FOUND);
-            return ResponseEntity.notFound().build();
-        }
-        catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).log("Error deleting question with id: {}");
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        return ResponseEntity.noContent().build();
     }
 
     @Override
-    public ResponseEntity<QuestionFilterResponseDto> getQuestionsByQuestionBankId(@PathVariable Long questionBankId) {
+    public ResponseEntity<QuestionFilterResponseDto> getQuestionsByQuestionBankId(@PathVariable(ControllerSettings.PATH_QUESTION_BANK_ID) Long questionBankId) {
         log.atInfo().addArgument(questionBankId).log("Getting questions by questionBank id: {}");
-        try {
-            QuestionBankDto questionBankById = questionBankService.getQuestionBankById(questionBankId);
-            if (questionBankById == null) {
-                log.atWarn().addArgument(questionBankId).log("QuestionBank not found with id: {}");
-                return ResponseEntity.notFound().build();
-            }
-            return ResponseEntity.ok(buildQuestionFilterResponse(
-                    questionBankById,
-                    questionBankId,
-                    null,
-                    questionService.getQuestionsByQuestionBankId(questionBankId)
-            ));
+        QuestionBankDto questionBankById = questionBankService.getQuestionBankById(questionBankId);
+        if (questionBankById == null) {
+            throw new ResourceNotFoundException(ApiErrorCode.QUESTION_BANK_NOT_FOUND, "questionBank id=" + questionBankId);
         }
-        catch (Exception e) {
-            log.atError().setCause(e).addArgument(questionBankId).log("Error getting questions by questionBank id: {}");
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        return ResponseEntity.ok(buildQuestionFilterResponse(
+                questionBankById,
+                questionBankId,
+                null,
+                questionService.getQuestionsByQuestionBankId(questionBankId)
+        ));
     }
 
     @Override
@@ -197,15 +146,18 @@ public class QuestionController implements QuestionApi {
 
         // Validate and normalize input
         if (filterInput == null) {
-            return ResponseEntity.badRequest().build();
+            throw new InvalidRequestException("question filter payload is required");
         }
 
         Long questionBankId = filterInput.getQuestionBankId();
-        AuthorInfo authorInfo = resolveAuthorInfo(filterInput.getAuthorId());
+        AuthorSummaryDto authorInfo = resolveAuthorInfo(filterInput.getAuthorId());
         String selectedCourse = null;
         Long selectedCourseId = filterInput.getCourseId();
         if (selectedCourseId != null) {
             selectedCourse = courseService.getCourseName(selectedCourseId);
+            if (selectedCourse == null || selectedCourse.isBlank()) {
+                throw new ResourceNotFoundException(ApiErrorCode.COURSE_NOT_FOUND, "course id=" + selectedCourseId);
+            }
         } else if (filterInput.getCourse() != null) {
             selectedCourse = filterInput.getCourse().trim();
         }
@@ -214,10 +166,11 @@ public class QuestionController implements QuestionApi {
         }
         if (selectedCourse == null && questionBankId != null) {
             QuestionBankDto selectedQuestionBank = questionBankService.getQuestionBankById(questionBankId);
-            if (selectedQuestionBank != null) {
-                selectedCourse = selectedQuestionBank.getCourse();
-                selectedCourseId = selectedQuestionBank.getCourseId();
+            if (selectedQuestionBank == null) {
+                throw new ResourceNotFoundException(ApiErrorCode.QUESTION_BANK_NOT_FOUND, "questionBank id=" + questionBankId);
             }
+            selectedCourse = selectedQuestionBank.getCourse();
+            selectedCourseId = selectedQuestionBank.getCourseId();
         }
 
         PaginationParams pagination = PaginationSupport.normalize(filterInput.getPage(), filterInput.getPageSize());
@@ -249,20 +202,13 @@ public class QuestionController implements QuestionApi {
      * @return Question DTO enriched with duplicates
      */
     @Override
-    public ResponseEntity<QuestionDto> getQuestionDuplicates(@PathVariable Long id) {
+    public ResponseEntity<QuestionDto> getQuestionDuplicates(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         log.atInfo().addArgument(id).log("Getting duplicates for question {}");
-        try {
-            QuestionDto questionWithDuplicates = questionService.getQuestionWithDuplicates(id);
-            if (questionWithDuplicates == null) {
-                log.atWarn().addArgument(id).log(QUESTION_NOT_FOUND);
-                return ResponseEntity.notFound().build();
-            }
-            return ResponseEntity.ok(questionWithDuplicates);
+        QuestionDto questionWithDuplicates = questionService.getQuestionWithDuplicates(id);
+        if (questionWithDuplicates == null) {
+            throw new ResourceNotFoundException(ApiErrorCode.QUESTION_NOT_FOUND, "question id=" + id);
         }
-        catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).log("Error getting duplicates for question {}");
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        return ResponseEntity.ok(questionWithDuplicates);
     }
 
     /**
@@ -274,30 +220,22 @@ public class QuestionController implements QuestionApi {
      * @return Success response
      */
     @Override
-    public ResponseEntity<Void> removeQuestionDuplicates(@PathVariable Long id, @Valid @RequestBody DuplicateUnlinkRequestDto selectionDto) {
+    public ResponseEntity<Void> removeQuestionDuplicates(@PathVariable(ControllerSettings.PATH_ID) Long id, @Valid @RequestBody DuplicateUnlinkRequestDto selectionDto) {
         log.atInfo().addArgument(id).log("Removing duplication links for question {}");
-        try {
-            if (selectionDto == null || selectionDto.getDuplicateQuestionIds() == null || selectionDto.getDuplicateQuestionIds().isEmpty()) {
-                log.atWarn().log("Invalid duplicate selection provided");
-                return ResponseEntity.badRequest().build();
-            }
-
-            DuplicateUnlinkResult result = questionService.removeDuplicationLinks(
-                    id,
-                    selectionDto.getDuplicateQuestionIds()
-            );
-
-            if (result.status() == DuplicateUnlinkResult.Status.QUESTION_NOT_FOUND) {
-                log.atWarn().addArgument(id).log(QUESTION_NOT_FOUND);
-                return ResponseEntity.notFound().build();
-            }
-            log.atInfo().addArgument(id).addArgument(result.removedLinks()).log("Removed {} duplication links for question {}");
-            return ResponseEntity.noContent().build();
+        if (selectionDto == null || selectionDto.getDuplicateQuestionIds() == null || selectionDto.getDuplicateQuestionIds().isEmpty()) {
+            throw new InvalidRequestException("duplicate question selection is required");
         }
-        catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).log("Error removing duplication links for question {}");
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+
+        DuplicateUnlinkResult result = questionService.removeDuplicationLinks(
+                id,
+                selectionDto.getDuplicateQuestionIds()
+        );
+
+        if (result.status() == DuplicateUnlinkResult.Status.QUESTION_NOT_FOUND) {
+            throw new ResourceNotFoundException(ApiErrorCode.QUESTION_NOT_FOUND, "question id=" + id);
         }
+        log.atInfo().addArgument(id).addArgument(result.removedLinks()).log("Removed {} duplication links for question {}");
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -307,22 +245,15 @@ public class QuestionController implements QuestionApi {
      * @return Success response
      */
     @Override
-    public ResponseEntity<Void> removeAllQuestionDuplicates(@PathVariable Long id) {
+    public ResponseEntity<Void> removeAllQuestionDuplicates(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         log.atInfo().addArgument(id).log("Removing all duplication links for question {}");
-        try {
-            DuplicateUnlinkResult result = questionService.removeAllDuplicationLinks(id);
+        DuplicateUnlinkResult result = questionService.removeAllDuplicationLinks(id);
 
-            if (result.status() == DuplicateUnlinkResult.Status.QUESTION_NOT_FOUND) {
-                log.atWarn().addArgument(id).log(QUESTION_NOT_FOUND);
-                return ResponseEntity.notFound().build();
-            }
-            log.atInfo().addArgument(id).addArgument(result.removedLinks()).log("Removed {} duplication links for question {}");
-            return ResponseEntity.noContent().build();
+        if (result.status() == DuplicateUnlinkResult.Status.QUESTION_NOT_FOUND) {
+            throw new ResourceNotFoundException(ApiErrorCode.QUESTION_NOT_FOUND, "question id=" + id);
         }
-        catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).log("Error removing all duplication links for question {}");
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        log.atInfo().addArgument(id).addArgument(result.removedLinks()).log("Removed {} duplication links for question {}");
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -333,31 +264,13 @@ public class QuestionController implements QuestionApi {
      * @return Success response
      */
     @Override
-    public ResponseEntity<Map<String, Object>> deleteDuplicateQuestion(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteDuplicateQuestion(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         log.atInfo().addArgument(id).log("Deleting duplicate question {}");
-        try {
-            boolean deleted = questionService.removeDuplicateQuestion(id);
-            if (deleted) {
-                log.atInfo().addArgument(id).log("Successfully deleted duplicate question {}");
-                return ResponseEntity.noContent().build();
-            } else {
-                log.atWarn().addArgument(id).log("Question not found for deletion: {}");
-                return ResponseEntity.notFound().build();
-            }
+        if (!questionService.removeDuplicateQuestion(id)) {
+            throw new ResourceNotFoundException(ApiErrorCode.QUESTION_NOT_FOUND, "question id=" + id);
         }
-        catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).log("Error deleting duplicate question {}");
-            Map<String, Object> errorResponse = new HashMap<>();
-            errorResponse.put(
-                    ControllerSettings.RESPONSE_KEY_STATUS,
-                    ControllerSettings.MESSAGE_TYPE_ERROR
-            );
-            errorResponse.put(
-                    ControllerSettings.RESPONSE_KEY_MESSAGE,
-                    "Error deleting question: " + e.getMessage()
-            );
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
-        }
+        log.atInfo().addArgument(id).log("Successfully deleted duplicate question {}");
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -368,166 +281,75 @@ public class QuestionController implements QuestionApi {
      * @return List of questions with duplicates
      */
     @Override
-    public ResponseEntity<Map<String, Object>> getQuestionsWithDuplicatesInCourse(@PathVariable String course) {
+    public ResponseEntity<Map<String, Object>> getQuestionsWithDuplicatesInCourse(@PathVariable(ControllerSettings.PATH_COURSE) String course) {
         log.atInfo().addArgument(course).log("Getting questions with duplicates in course {}");
-        try {
-            if (course == null || course.trim().isEmpty()) {
-                log.atWarn().log("Invalid course name provided");
-                return ResponseEntity.badRequest().body(Map.of(
-                        ControllerSettings.RESPONSE_KEY_STATUS,
-                        ControllerSettings.MESSAGE_TYPE_ERROR,
-                        ControllerSettings.RESPONSE_KEY_MESSAGE,
-                        "Course name cannot be empty"
-                ));
-            }
-
-            List<QuestionDto> duplicates = questionService.getQuestionsWithDuplicates(course);
-
-            Map<String, Object> response = new HashMap<>();
-            response.put(
-                    ControllerSettings.RESPONSE_KEY_STATUS,
-                    ControllerSettings.KEY_SUCCESS
-            );
-            response.put(
-                    "course",
-                    course
-            );
-            response.put(
-                    "duplicateCount",
-                    duplicates != null ? duplicates.size() : 0
-            );
-            response.put(
-                    "questions",
-                    duplicates != null ? duplicates : new ArrayList<>()
-            );
-
-            log.atInfo().addArgument(course).addArgument(duplicates != null ? duplicates.size() : 0).log("Found {} questions with duplicates in course {}");
-
-            return ResponseEntity.ok(response);
+        if (course == null || course.trim().isEmpty()) {
+            throw new InvalidRequestException("course name is required");
         }
-        catch (Exception e) {
-            log.atError().setCause(e).addArgument(course).log("Error getting duplicates for course {}");
-            Map<String, Object> errorResponse = new HashMap<>();
-            errorResponse.put(
-                    ControllerSettings.RESPONSE_KEY_STATUS,
-                    ControllerSettings.MESSAGE_TYPE_ERROR
-            );
-            errorResponse.put(
-                    ControllerSettings.RESPONSE_KEY_MESSAGE,
-                    "Error retrieving duplicates: " + e.getMessage()
-            );
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
-        }
+
+        List<QuestionDto> duplicates = questionService.getQuestionsWithDuplicates(course);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put(ControllerSettings.RESPONSE_KEY_STATUS, ControllerSettings.KEY_SUCCESS);
+        response.put("course", course);
+        response.put("duplicateCount", duplicates != null ? duplicates.size() : 0);
+        response.put("questions", duplicates != null ? duplicates : new ArrayList<>());
+
+        log.atInfo().addArgument(course).addArgument(duplicates != null ? duplicates.size() : 0).log("Found {} questions with duplicates in course {}");
+
+        return ResponseEntity.ok(response);
     }
 
     @Override
-    public ResponseEntity<QuestionCorrectionDto> correctGrammar(@PathVariable("id") Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
-        try {
-            if (correctionDto == null || correctionDto.getOriginalQuestion() == null) {
-                return ResponseEntity.badRequest().build();
-            }
-            log.atInfo().addArgument(id).log("[APP] Processing grammar correction for question {}");
-            QuestionCorrectionDto result = questionCorrectionService.correctGrammar(correctionDto);
-            return ResponseEntity.ok(result);
+    public ResponseEntity<QuestionCorrectionDto> correctGrammar(@PathVariable(ControllerSettings.PATH_ID) Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
+        if (correctionDto == null || correctionDto.getOriginalQuestion() == null) {
+            throw new InvalidRequestException("Correction payload is required");
         }
-        catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.atError().setCause(e).log("Grammar correction interrupted");
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
-        }
-        catch (Exception e) {
-            log.atError().setCause(e).log("Error correcting grammar");
-            return ResponseEntity.internalServerError().build();
-        }
+        log.atInfo().addArgument(id).log("[APP] Processing grammar correction for question {}");
+        return ResponseEntity.ok(questionCorrectionService.correctGrammar(correctionDto));
     }
 
     @Override
-    public ResponseEntity<QuestionCorrectionDto> improveQuestion(@PathVariable("id") Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
-        try {
-            if (correctionDto == null || correctionDto.getOriginalQuestion() == null) {
-                return ResponseEntity.badRequest().build();
-            }
-            log.atInfo().addArgument(id).log("[APP] Processing question improvement for question {}");
-            QuestionCorrectionDto result = questionCorrectionService.improveQuestion(correctionDto);
-            return ResponseEntity.ok(result);
+    public ResponseEntity<QuestionCorrectionDto> improveQuestion(@PathVariable(ControllerSettings.PATH_ID) Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
+        if (correctionDto == null || correctionDto.getOriginalQuestion() == null) {
+            throw new InvalidRequestException("Correction payload is required");
         }
-        catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.atError().setCause(e).log("Question improvement interrupted");
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
-        }
-        catch (Exception e) {
-            log.atError().setCause(e).log("Error improving question");
-            return ResponseEntity.internalServerError().build();
-        }
+        log.atInfo().addArgument(id).log("[APP] Processing question improvement for question {}");
+        return ResponseEntity.ok(questionCorrectionService.improveQuestion(correctionDto));
     }
 
     @Override
-    public ResponseEntity<Map<String, String>> generateAlternatives(@PathVariable("id") Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
-        try {
-            if (correctionDto == null || correctionDto.getOriginalQuestion() == null) {
-                return ResponseEntity.badRequest().build();
-            }
-            log.atInfo().addArgument(id).log("[APP] Processing generate alternatives for question {}");
-            String alternatives = questionCorrectionService.generateAlternatives(correctionDto);
-            Map<String, String> response = new HashMap<>();
-            response.put(
-                    "alternatives",
-                    alternatives
-            );
-            response.put(
-                    ControllerSettings.RESPONSE_KEY_STATUS,
-                    ControllerSettings.KEY_SUCCESS
-            );
-            return ResponseEntity.ok(response);
+    public ResponseEntity<Map<String, String>> generateAlternatives(@PathVariable(ControllerSettings.PATH_ID) Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
+        if (correctionDto == null || correctionDto.getOriginalQuestion() == null) {
+            throw new InvalidRequestException("Correction payload is required");
         }
-        catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.atError().setCause(e).log("Generate alternatives interrupted");
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
-        }
-        catch (Exception e) {
-            log.atError().setCause(e).log("Error generating alternatives");
-            return ResponseEntity.internalServerError().build();
-        }
+        log.atInfo().addArgument(id).log("[APP] Processing generate alternatives for question {}");
+        String alternatives = questionCorrectionService.generateAlternatives(correctionDto);
+        Map<String, String> response = new HashMap<>();
+        response.put("alternatives", alternatives);
+        response.put(ControllerSettings.RESPONSE_KEY_STATUS, ControllerSettings.KEY_SUCCESS);
+        return ResponseEntity.ok(response);
     }
 
     @Override
-    public ResponseEntity<Map<String, String>> explainAnswer(@PathVariable("id") Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
+    public ResponseEntity<Map<String, String>> explainAnswer(@PathVariable(ControllerSettings.PATH_ID) Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
         log.atInfo().addArgument(id).log("[APP] Processing explain answer for question {}");
-        try {
-            if (correctionDto == null || correctionDto.getOriginalQuestion() == null) {
-                return ResponseEntity.badRequest().build();
-            }
-            String explanation = questionCorrectionService.explainAnswer(correctionDto);
-            Map<String, String> response = new HashMap<>();
-            response.put(
-                    "explanation",
-                    explanation
-            );
-            response.put(
-                    ControllerSettings.RESPONSE_KEY_STATUS,
-                    ControllerSettings.KEY_SUCCESS
-            );
-            return ResponseEntity.ok(response);
+        if (correctionDto == null || correctionDto.getOriginalQuestion() == null) {
+            throw new InvalidRequestException("Correction payload is required");
         }
-        catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.atError().setCause(e).addArgument(id).log("Explain answer interrupted for question {}");
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
-        }
-        catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).log("Error explaining answer for question {}");
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        String explanation = questionCorrectionService.explainAnswer(correctionDto);
+        Map<String, String> response = new HashMap<>();
+        response.put("explanation", explanation);
+        response.put(ControllerSettings.RESPONSE_KEY_STATUS, ControllerSettings.KEY_SUCCESS);
+        return ResponseEntity.ok(response);
     }
 
     /**
      * Resolves author information from a numeric author ID.
      */
-    private AuthorInfo resolveAuthorInfo(Long authorId) {
+    private AuthorSummaryDto resolveAuthorInfo(Long authorId) {
         if (authorId == null) {
-            return new AuthorInfo(
+            return new AuthorSummaryDto(
                     null,
                     "",
                     null
@@ -537,7 +359,7 @@ public class QuestionController implements QuestionApi {
         AuthorDto author = authorService.getAuthorById(authorId);
         String authorName = author != null ? author.getName() : "";
         String authorInitials = author != null ? author.getInitials() : null;
-        return new AuthorInfo(
+        return new AuthorSummaryDto(
                 authorId,
                 authorName,
                 authorInitials
@@ -547,35 +369,29 @@ public class QuestionController implements QuestionApi {
 
     @Override
     public ResponseEntity<QuestionFilterResponseDto> getQuestionsByAuthorAndQuestionBank(
-            @PathVariable Long authorId,
-            @PathVariable Long questionBankId
+            @PathVariable(ControllerSettings.PATH_AUTHOR_ID) Long authorId,
+            @PathVariable(ControllerSettings.PATH_QUESTION_BANK_ID) Long questionBankId
     ) {
         log.atInfo().addArgument(authorId).addArgument(questionBankId).log("Getting questions by author {} and questionBank {}");
-        try {
-            var qaOpt = questionBankAuthorService.getQuestionBankAuthorByQuestionBankIdAndAuthorId(
-                    questionBankId,
-                    authorId
-            );
-            if (qaOpt.isEmpty()) {
-                log.atWarn().addArgument(authorId).addArgument(questionBankId).log("No QuestionBankAuthor found for author {} and questionBank {}");
-                return ResponseEntity.notFound().build();
-            }
-            QuestionBankAuthor questionBankAuthor = qaOpt.get();
-            QuestionBankDto questionBankDto = questionBankService.getQuestionBankById(questionBankId);
-            if (questionBankDto == null) {
-                return ResponseEntity.notFound().build();
-            }
-            return ResponseEntity.ok(buildQuestionFilterResponse(
-                    questionBankDto,
-                    questionBankId,
-                    authorId,
-                    questionService.getQuestionDtosForQuestionBankAuthor(questionBankAuthor.getId())
-            ));
+        var qaOpt = questionBankAuthorService.getQuestionBankAuthorByQuestionBankIdAndAuthorId(
+                questionBankId,
+                authorId
+        );
+        if (qaOpt.isEmpty()) {
+            throw new ResourceNotFoundException(ApiErrorCode.RESOURCE_NOT_FOUND,
+                    "questionBankAuthor authorId=" + authorId + ", questionBankId=" + questionBankId);
         }
-        catch (Exception e) {
-            log.atError().setCause(e).addArgument(authorId).addArgument(questionBankId).log("Error getting questions by author {} and questionBank {}");
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        QuestionBankAuthor questionBankAuthor = qaOpt.get();
+        QuestionBankDto questionBankDto = questionBankService.getQuestionBankById(questionBankId);
+        if (questionBankDto == null) {
+            throw new ResourceNotFoundException(ApiErrorCode.QUESTION_BANK_NOT_FOUND, "questionBank id=" + questionBankId);
         }
+        return ResponseEntity.ok(buildQuestionFilterResponse(
+                questionBankDto,
+                questionBankId,
+                authorId,
+                questionService.getQuestionDtosForQuestionBankAuthor(questionBankAuthor.getId())
+        ));
     }
 
     /**
@@ -593,7 +409,7 @@ public class QuestionController implements QuestionApi {
         }
         catch (IllegalArgumentException e) {
             log.atWarn().addArgument(type).log("Invalid question type for sample: {}");
-            return ResponseEntity.badRequest().build();
+            throw new InvalidRequestException("unsupported question sample type: " + type, e);
         }
     }
 
@@ -606,20 +422,20 @@ public class QuestionController implements QuestionApi {
         return dto;
     }
 
-    private List<AuthorInfo> resolveAuthorsForCourse(String course) {
-        List<AuthorInfo> authors = course != null ? authorService.getAuthorsByCourse(course) : authorService.getAllAuthorsBasic();
+    private List<AuthorSummaryDto> resolveAuthorsForCourse(String course) {
+        List<AuthorSummaryDto> authors = course != null ? authorService.getAuthorsByCourse(course) : authorService.getAllAuthorsBasic();
         return authors != null ? authors : new ArrayList<>();
     }
 
-    private List<CourseInfo> getAllCourseInfos() {
-        List<CourseInfo> courses = courseService.getAllCourses().stream().map(CourseInfo::from).filter(java.util.Objects::nonNull).toList();
+    private List<CourseOptionDto> getAllCourseInfos() {
+        List<CourseOptionDto> courses = courseService.getAllCourses().stream().map(CourseOptionDto::from).filter(java.util.Objects::nonNull).toList();
         return courses != null ? courses : new ArrayList<>();
     }
 
     private QuestionDto buildSampleQuestion(QuestionType qType) {
         QuestionDto sample = new QuestionDto();
         sample.setType(qType);
-        sample.setAuthor(AuthorInfo.builder().name(ControllerSettings.DEFAULT_AUTHOR).initials(authorService.extractInitials(ControllerSettings.DEFAULT_AUTHOR)).build());
+        sample.setAuthor(AuthorSummaryDto.builder().name(ControllerSettings.DEFAULT_AUTHOR).initials(authorService.extractInitials(ControllerSettings.DEFAULT_AUTHOR)).build());
         sample.setCourse(ControllerSettings.DEFAULT_COURSE);
         sample.setQuestionBankName(ControllerSettings.DEFAULT_QUESTION_BANK);
         if (qType == QuestionType.MULTICHOICE) {
@@ -650,6 +466,6 @@ public class QuestionController implements QuestionApi {
         sample.setChapter(SAMPLE_CHAPTER);
         sample.setResponse1("True");
         sample.setWeightTrue(100.0);
-        sample.setWeightFalse(-100.0);
+        sample.setWeightFalse(0.0);
     }
 }

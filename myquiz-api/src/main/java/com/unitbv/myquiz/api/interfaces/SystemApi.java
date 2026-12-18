@@ -22,7 +22,7 @@ public interface SystemApi {
     ResponseEntity<Map<String, Object>> healthCheck();
 
     @Operation(summary = "System information", description = "Get system information and version details")
-    @ApiResponses(value = {@ApiResponse(responseCode = "200", description = "Successfully retrieved system info")})
+    @ApiResponses(value = {@ApiResponse(responseCode = "200", description = "Successfully retrieved system info"), @ApiResponse(responseCode = "500", description = "System information could not be retrieved")})
     @GetMapping("/info")
     ResponseEntity<Map<String, Object>> getSystemInfo();
 
@@ -32,7 +32,7 @@ public interface SystemApi {
     ResponseEntity<Map<String, Object>> getDatabaseStatus();
 
     @Operation(summary = "Get application metrics", description = "Retrieve application performance metrics")
-    @ApiResponses(value = {@ApiResponse(responseCode = "200", description = "Successfully retrieved metrics")})
+    @ApiResponses(value = {@ApiResponse(responseCode = "200", description = "Successfully retrieved metrics"), @ApiResponse(responseCode = "500", description = "Metrics could not be retrieved")})
     @GetMapping("/metrics")
     ResponseEntity<Map<String, Object>> getMetrics();
 }

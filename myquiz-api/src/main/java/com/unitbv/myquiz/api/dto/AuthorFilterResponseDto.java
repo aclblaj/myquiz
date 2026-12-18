@@ -24,35 +24,35 @@ public class AuthorFilterResponseDto extends BaseFilterDto {
     private Long selectedCourseId;
     private Long selectedQuestionBankId;
 
-    public List<CourseInfo> getCourses() {
+    public List<CourseOptionDto> getCourses() {
         return getFilterCourses();
     }
 
-    public void setCourses(List<CourseInfo> courses) {
+    public void setCourses(List<CourseOptionDto> courses) {
         setFilterCourses(courses);
     }
 
-    public List<QuestionBankInfo> getQuestionBanks() {
+    public List<QuestionBankOptionDto> getQuestionBanks() {
         return getFilterQuestionBanks();
     }
 
-    public void setQuestionBanks(List<QuestionBankInfo> questionBanks) {
+    public void setQuestionBanks(List<QuestionBankOptionDto> questionBanks) {
         setFilterQuestionBanks(questionBanks);
     }
 
-    public List<AuthorInfo> getAuthorList() {
+    public List<AuthorSummaryDto> getAuthorList() {
         return getFilterAuthors();
     }
 
-    public void setAuthorList(List<AuthorInfo> authorList) {
+    public void setAuthorList(List<AuthorSummaryDto> authorList) {
         setFilterAuthors(authorList);
     }
 
-    public List<AuthorInfo> getAuthorOptions() {
+    public List<AuthorSummaryDto> getAuthorOptions() {
         return getFilterAuthors();
     }
 
-    public void setAuthorOptions(List<AuthorInfo> authorOptions) {
+    public void setAuthorOptions(List<AuthorSummaryDto> authorOptions) {
         setFilterAuthors(authorOptions);
     }
 }

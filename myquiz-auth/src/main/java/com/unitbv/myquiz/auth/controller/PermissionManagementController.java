@@ -1,12 +1,15 @@
 package com.unitbv.myquiz.auth.controller;
 
 import com.unitbv.myquiz.auth.dto.AdminPermissionDto;
+import com.unitbv.myquiz.auth.exception.DependencyUnavailableException;
+import com.unitbv.myquiz.auth.exception.RemoteErrorMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.*;
@@ -25,7 +28,7 @@ public class PermissionManagementController {
     private final String iamUrl;
 
     public PermissionManagementController(RestTemplate restTemplate,
-                                         @Value("${MYQUIZ_IAM_URL}") String iamUrl) {
+                                         @Value("${myquiz.iam.url}") String iamUrl) {
         this.restTemplate = restTemplate;
         this.iamUrl = iamUrl;
     }
@@ -58,10 +61,10 @@ public class PermissionManagementController {
                 }
                 return ResponseEntity.ok(permissions);
             }
-            return ResponseEntity.ok(new ArrayList<>());
-        } catch (Exception e) {
+            throw new DependencyUnavailableException("IAM permissions response was empty", null);
+        } catch (RestClientException e) {
             logger.error("Error fetching permissions: {}", e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM permissions lookup", e);
         }
     }
 
@@ -89,18 +92,16 @@ public class PermissionManagementController {
 
                 return ResponseEntity.ok(dto);
             }
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
+            throw new DependencyUnavailableException("IAM permission response was empty", null);
+        } catch (RestClientException e) {
             logger.error("Error fetching permission {}: {}", id, e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM permission lookup", e);
         }
     }
 
     private Long getLongValue(Object value) {
-        if (value instanceof Integer) {
-            return ((Integer) value).longValue();
-        } else if (value instanceof Long) {
-            return (Long) value;
+        if (value instanceof Number number) {
+            return number.longValue();
         }
         return null;
     }

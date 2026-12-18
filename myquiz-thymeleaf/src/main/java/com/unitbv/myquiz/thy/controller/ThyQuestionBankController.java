@@ -12,6 +12,8 @@ import com.unitbv.myquiz.api.settings.ControllerSettings;
 import com.unitbv.myquiz.api.util.PaginationParams;
 import com.unitbv.myquiz.api.util.PaginationResult;
 import com.unitbv.myquiz.api.util.PaginationSupport;
+import com.unitbv.myquiz.thy.exception.ApiErrorTranslator;
+import com.unitbv.myquiz.thy.service.BusinessApiClient;
 import com.unitbv.myquiz.thy.service.SessionService;
 import com.unitbv.myquiz.thy.pagination.PaginationView;
 import jakarta.servlet.http.HttpServletResponse;
@@ -34,7 +36,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.IOException;
@@ -53,42 +54,37 @@ import java.util.Map;
 public class ThyQuestionBankController {
     private static final Logger log = LoggerFactory.getLogger(ThyQuestionBankController.class);
 
-    private final RestTemplate restTemplate;
+    private final BusinessApiClient businessApiClient;
     private final SessionService sessionService;
+    private final ApiErrorTranslator errorTranslator;
 
     @Value("${MYQUIZ_API_BASE_URL}")
     private String apiBaseUrl;
 
     @Autowired
-    public ThyQuestionBankController(RestTemplate restTemplate, SessionService sessionService) {
-        this.restTemplate = restTemplate;
+    public ThyQuestionBankController(BusinessApiClient businessApiClient, SessionService sessionService,
+                                    ApiErrorTranslator errorTranslator) {
+        this.businessApiClient = businessApiClient;
         this.sessionService = sessionService;
+        this.errorTranslator = errorTranslator;
     }
 
     /**
      * Helper method to fetch all courses from the API for dropdown population
      */
     private List<CourseDto> fetchCoursesFromAPI() {
-        try {
-            HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
-            // Remove trailing slash from API_COURSES constant for proper URL construction
-            String coursesUrl = apiBaseUrl + "/courses";
-            ResponseEntity<List<CourseDto>> coursesResponse = restTemplate.exchange(
-                    coursesUrl, HttpMethod.GET, entity, new ParameterizedTypeReference<>() {
-                    }
-            );
-            List<CourseDto> courses = coursesResponse.getBody();
-            return courses != null ? courses : new ArrayList<>();
-        } catch (HttpClientErrorException.Forbidden e) {
-            log.atError().log("Access denied when fetching courses (403)");
-            return new ArrayList<>();
-        } catch (HttpClientErrorException.NotFound e) {
-            log.atWarn().log("Courses endpoint not found (404)");
-            return new ArrayList<>();
-        } catch (Exception e) {
-            log.atError().setCause(e).addArgument(e.getMessage()).log("Failed to fetch courses: {}");
-            return new ArrayList<>();
+        HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
+        // Remove trailing slash from API_COURSES constant for proper URL construction
+        String coursesUrl = apiBaseUrl + "/courses";
+        ResponseEntity<List<CourseDto>> coursesResponse = businessApiClient.exchange(
+                coursesUrl, HttpMethod.GET, entity, new ParameterizedTypeReference<>() {
+                }
+        );
+        List<CourseDto> courses = coursesResponse.getBody();
+        if (courses == null) {
+            throw new IllegalStateException("Courses API returned an empty response body");
         }
+        return courses;
     }
 
     private String renderQuestionBankList(Model model, Integer page, Integer pageSize, Long courseId) {
@@ -114,7 +110,7 @@ public class ThyQuestionBankController {
         HttpEntity<QuestionBankFilterRequestDto> entity = sessionService.createAuthorizedRequest(filterInput);
 
         try {
-            ResponseEntity<QuestionBankFilterResponseDto> response = restTemplate.exchange(endpoint, HttpMethod.POST, entity, QuestionBankFilterResponseDto.class);
+            ResponseEntity<QuestionBankFilterResponseDto> response = businessApiClient.exchange(endpoint, HttpMethod.POST, entity, QuestionBankFilterResponseDto.class);
             QuestionBankFilterResponseDto result = response.getBody();
             if (result == null) result = new QuestionBankFilterResponseDto();
 
@@ -133,13 +129,15 @@ public class ThyQuestionBankController {
             log.atError().addArgument(endpoint).log("[TheQuestionBankController] 401 Unauthorized when calling {}: Token may be invalid or expired");
             sessionService.invalidateCurrentSession();
             model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK_FILTER, new QuestionBankFilterResponseDto());
-            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG,
+                    errorTranslator.translate(e, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN).message());
             return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
         } catch (HttpClientErrorException.Forbidden e) {
             log.atError().addArgument(endpoint).log("[TheQuestionBankController] 403 Forbidden when calling {}: Token may be invalid or expired");
             sessionService.invalidateCurrentSession();
             model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK_FILTER, new QuestionBankFilterResponseDto());
-            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG,
+                    errorTranslator.translate(e, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN).message());
             return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
         } catch (HttpClientErrorException.BadRequest e) {
             log.atWarn().addArgument(endpoint).setCause(e).log("[TheQuestionBankController] 400 Bad Request when calling {}. Retrying with safe default filter.");
@@ -151,7 +149,7 @@ public class ThyQuestionBankController {
                 defaultFilter.setCourseId(null);
 
                 HttpEntity<QuestionBankFilterRequestDto> defaultEntity = sessionService.createAuthorizedRequest(defaultFilter);
-                ResponseEntity<QuestionBankFilterResponseDto> retryResponse = restTemplate.exchange(endpoint, HttpMethod.POST, defaultEntity, QuestionBankFilterResponseDto.class);
+                ResponseEntity<QuestionBankFilterResponseDto> retryResponse = businessApiClient.exchange(endpoint, HttpMethod.POST, defaultEntity, QuestionBankFilterResponseDto.class);
                 QuestionBankFilterResponseDto retryResult = retryResponse.getBody();
                 if (retryResult == null) {
                     retryResult = new QuestionBankFilterResponseDto();
@@ -170,27 +168,32 @@ public class ThyQuestionBankController {
                 addPaginationModel(model, retryResult, defaultPagination.page(), defaultPagination.pageSize(), null);
                 return ControllerSettings.VIEW_QUESTION_BANK_LIST;
             } catch (Exception retryEx) {
-                log.atError().setCause(retryEx).addArgument(endpoint).log("[TheQuestionBankController] Retry with safe default filter failed for endpoint {}.");
+                ApiErrorTranslator.UiError error = errorTranslator.translate(retryEx, ControllerSettings.MSG_COULD_NOT_LOAD_QUESTION_BANKS);
+                log.atError().setCause(retryEx).addArgument(endpoint).addArgument(error.code())
+                        .log("[TheQuestionBankController] Retry with safe default filter failed for endpoint {}; code={}");
+                return renderQuestionBankListFailure(model, loggedInUser, courseId,
+                        safePage, safePageSize, error);
             }
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(endpoint).addArgument(e.getMessage()).log("[TheQuestionBankController] Failed to fetch filtered questionBanks from {}: {}");
-            model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK_FILTER, new QuestionBankFilterResponseDto());
-            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_COULD_NOT_LOAD_QUESTION_BANKS);
-            model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, loggedInUser);
-            model.addAttribute(ControllerSettings.ATTR_JWT_TOKEN_PRESENT, true);
-            model.addAttribute(ControllerSettings.ATTR_SELECTED_COURSE_ID, courseId);
-            model.addAttribute(ControllerSettings.ATTR_COURSES, fetchCoursesFromAPI());
-            addPaginationModel(model, null, safePage, safePageSize, courseId);
-            return ControllerSettings.VIEW_QUESTION_BANK_LIST;
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_COULD_NOT_LOAD_QUESTION_BANKS);
+            log.atError().setCause(e).addArgument(endpoint).addArgument(error.code())
+                    .log("[TheQuestionBankController] Failed to fetch filtered questionBanks from {}; code={}");
+            return renderQuestionBankListFailure(model, loggedInUser, courseId,
+                    safePage, safePageSize, error);
         }
 
+    }
+
+    private String renderQuestionBankListFailure(Model model, Object loggedInUser, Long courseId,
+                                                 int page, int pageSize,
+                                                 ApiErrorTranslator.UiError error) {
         model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK_FILTER, new QuestionBankFilterResponseDto());
-        model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_COULD_NOT_LOAD_QUESTION_BANKS);
+        model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
         model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, loggedInUser);
         model.addAttribute(ControllerSettings.ATTR_JWT_TOKEN_PRESENT, true);
         model.addAttribute(ControllerSettings.ATTR_SELECTED_COURSE_ID, courseId);
-        model.addAttribute(ControllerSettings.ATTR_COURSES, fetchCoursesFromAPI());
-        addPaginationModel(model, null, safePage, safePageSize, courseId);
+        model.addAttribute(ControllerSettings.ATTR_COURSES, List.of());
+        addPaginationModel(model, null, page, pageSize, courseId);
         return ControllerSettings.VIEW_QUESTION_BANK_LIST;
     }
 
@@ -217,30 +220,45 @@ public class ThyQuestionBankController {
     }
 
     @GetMapping("/course/id/{courseId}")
-    public String getQuestionBanksByCourseId(@PathVariable Long courseId, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
+    public String getQuestionBanksByCourseId(@PathVariable(ControllerSettings.PATH_COURSE_ID) Long courseId, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
                                              @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize, Model model) {
         return renderQuestionBankList(model, page, pageSize, courseId);
     }
 
     @GetMapping("/course/name/{courseName}")
-    public String getQuestionBanksByCourseName(@PathVariable String courseName,
+    public String getQuestionBanksByCourseName(@PathVariable(ControllerSettings.PATH_COURSE_NAME) String courseName,
                                                @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
                                                @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
                                                Model model) {
-        Long resolvedCourseId = fetchCoursesFromAPI().stream()
-                .filter(c -> c.getId() != null && c.getCourse() != null && c.getCourse().trim().equalsIgnoreCase(courseName != null ? courseName.trim() : ""))
-                .map(CourseDto::getId)
-                .findFirst()
-                .orElse(null);
+        try {
+            Long resolvedCourseId = fetchCoursesFromAPI().stream()
+                    .filter(c -> c.getId() != null && c.getCourse() != null && c.getCourse().trim().equalsIgnoreCase(courseName != null ? courseName.trim() : ""))
+                    .map(CourseDto::getId)
+                    .findFirst()
+                    .orElse(null);
 
-        if (resolvedCourseId == null && courseName != null && !courseName.isBlank()) {
-            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_COURSE_NOT_FOUND_SHOWING_ALL_PREFIX + courseName + ControllerSettings.MSG_COURSE_NOT_FOUND_SHOWING_ALL_SUFFIX);
+            if (resolvedCourseId == null && courseName != null && !courseName.isBlank()) {
+                model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_COURSE_NOT_FOUND_SHOWING_ALL_PREFIX + courseName + ControllerSettings.MSG_COURSE_NOT_FOUND_SHOWING_ALL_SUFFIX);
+            }
+            return renderQuestionBankList(model, page, pageSize, resolvedCourseId);
+        } catch (Exception e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(
+                    e, ControllerSettings.MSG_COULD_NOT_LOAD_QUESTION_BANKS);
+            log.atError().setCause(e).addArgument(error.code())
+                    .log("Failed to resolve course name for question bank filter; code={}");
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
+            if (error.code() == com.unitbv.myquiz.error.contract.ApiErrorCode.AUTHENTICATION_REQUIRED) {
+                sessionService.invalidateCurrentSession();
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            PaginationParams pagination = PaginationSupport.normalize(page, pageSize);
+            return renderQuestionBankListFailure(model, sessionService.getLoggedInUser(), null,
+                    pagination.page(), pagination.pageSize(), error);
         }
-        return renderQuestionBankList(model, page, pageSize, resolvedCourseId);
     }
 
     @GetMapping("/{id}")
-    public String getQuestionBankById(@PathVariable Long id, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
+    public String getQuestionBankById(@PathVariable(ControllerSettings.PATH_ID) Long id, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
                                       @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
                                       @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) Long courseId, Model model, RedirectAttributes redirectAttributes) {
         String redirect = sessionService.validateSessionOrRedirect();
@@ -250,7 +268,7 @@ public class ThyQuestionBankController {
         String questionBankUrl = apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id;
         PaginationParams pagination = PaginationSupport.normalize(page, pageSize);
         try {
-            ResponseEntity<QuestionBankDto> response = restTemplate.exchange(questionBankUrl, HttpMethod.GET, entity, QuestionBankDto.class);
+            ResponseEntity<QuestionBankDto> response = businessApiClient.exchange(questionBankUrl, HttpMethod.GET, entity, QuestionBankDto.class);
             QuestionBankDto questionBankDto = response.getBody();
             if (questionBankDto == null || questionBankDto.getId() == null) {
                 log.atWarn().addArgument(id).addArgument(questionBankUrl).log("QuestionBank details payload missing for id {} from {}");
@@ -264,28 +282,31 @@ public class ThyQuestionBankController {
             return ControllerSettings.VIEW_QUESTION_BANK_DETAILS;
         } catch (HttpClientErrorException.NotFound e) {
             log.atWarn().addArgument(id).log("QuestionBank with id {} not found (404)");
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_QUESTION_BANK_NOT_FOUND_DELETED);
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG,
+                    errorTranslator.translate(e, ControllerSettings.MSG_QUESTION_BANK_NOT_FOUND_DELETED).message());
             return ControllerSettings.VIEW_REDIRECT_QUESTION_BANK;
         } catch (HttpClientErrorException.Forbidden e) {
             log.atError().addArgument(id).log("Access forbidden to questionBank with id {} (403)");
             sessionService.invalidateCurrentSession();
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN);
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG,
+                    errorTranslator.translate(e, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN).message());
             return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).addArgument(e.getMessage()).log("Failed to fetch questionBank with id {}: {}");
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_QUESTION_BANK_LOAD_FAILED);
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_QUESTION_BANK_LOAD_FAILED);
+            log.atError().setCause(e).addArgument(id).addArgument(error.code()).log("Failed to fetch questionBank with id {}; code={}");
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
             return ControllerSettings.VIEW_REDIRECT_QUESTION_BANK;
         }
     }
 
     @GetMapping("/{id}/extended")
-    public String getQuestionBankExtendedById(@PathVariable Long id, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
+    public String getQuestionBankExtendedById(@PathVariable(ControllerSettings.PATH_ID) Long id, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
                                                @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
-                                               @RequestParam(value = "authorsPage", required = false) Integer authorsPage,
-                                               @RequestParam(value = "mcPage", required = false) Integer mcPage,
-                                               @RequestParam(value = "tfPage", required = false) Integer tfPage,
-                                               @RequestParam(value = "errorsPage", required = false) Integer errorsPage,
-                                               @RequestParam(value = "duplicatesPage", required = false) Integer duplicatesPage,
+                                               @RequestParam(value = ControllerSettings.PARAM_AUTHORS_PAGE, required = false) Integer authorsPage,
+                                               @RequestParam(value = ControllerSettings.PARAM_MC_PAGE, required = false) Integer mcPage,
+                                               @RequestParam(value = ControllerSettings.PARAM_TF_PAGE, required = false) Integer tfPage,
+                                               @RequestParam(value = ControllerSettings.PARAM_ERRORS_PAGE, required = false) Integer errorsPage,
+                                               @RequestParam(value = ControllerSettings.PARAM_DUPLICATES_PAGE, required = false) Integer duplicatesPage,
                                                @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) Long courseId, Model model, RedirectAttributes redirectAttributes) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) {
@@ -296,7 +317,7 @@ public class ThyQuestionBankController {
         String questionBankUrl = apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id + "/extended";
         PaginationParams pagination = PaginationSupport.normalize(page, pageSize);
         try {
-            ResponseEntity<QuestionBankExportDto> response = restTemplate.exchange(questionBankUrl, HttpMethod.GET, entity, QuestionBankExportDto.class);
+            ResponseEntity<QuestionBankExportDto> response = businessApiClient.exchange(questionBankUrl, HttpMethod.GET, entity, QuestionBankExportDto.class);
             QuestionBankExportDto questionBankExtended = response.getBody();
             if (questionBankExtended == null || questionBankExtended.getQuestionBank() == null || questionBankExtended.getQuestionBank().getId() == null) {
                 redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_QUESTION_BANK_EXPORT_VIEW_UNAVAILABLE);
@@ -313,15 +334,18 @@ public class ThyQuestionBankController {
             model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, sessionService.getLoggedInUser());
             return ControllerSettings.VIEW_QUESTION_BANK_EXTENDED_DETAILS;
         } catch (HttpClientErrorException.NotFound e) {
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_QUESTION_BANK_NOT_FOUND_DELETED);
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG,
+                    errorTranslator.translate(e, ControllerSettings.MSG_QUESTION_BANK_NOT_FOUND_DELETED).message());
             return ControllerSettings.VIEW_REDIRECT_QUESTION_BANK;
         } catch (HttpClientErrorException.Forbidden | HttpClientErrorException.Unauthorized e) {
             sessionService.invalidateCurrentSession();
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN);
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG,
+                    errorTranslator.translate(e, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN).message());
             return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).addArgument(e.getMessage()).log("Failed to fetch extended questionBank with id {}: {}");
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_COULD_NOT_LOAD_EXPORT_VIEW);
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_COULD_NOT_LOAD_EXPORT_VIEW);
+            log.atError().setCause(e).addArgument(id).addArgument(error.code()).log("Failed to fetch extended questionBank with id {}; code={}");
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
             return ControllerSettings.VIEW_REDIRECT_QUESTION_BANK;
         }
     }
@@ -343,7 +367,7 @@ public class ThyQuestionBankController {
         authorFilters.put("tfPage", tfPage);
         authorFilters.put("errorsPage", errorsPage);
         authorFilters.put("duplicatesPage", duplicatesPage);
-        model.addAttribute("authorSectionsPagination", PaginationView.of(
+        model.addAttribute(ControllerSettings.ATTR_AUTHOR_SECTIONS_PAGINATION, PaginationView.of(
                 "/question-banks/" + questionBankId + "/extended", "authorsPage", ControllerSettings.ATTR_PAGE_SIZE,
                 authorsResult.page(), authorsResult.pageSize(), authorsResult.totalPages(), authorsResult.totalElements(), authorFilters));
 
@@ -387,14 +411,14 @@ public class ThyQuestionBankController {
             duplicatePagination.put(authorId, buildExtendedPagination(questionBankId, authorId, "duplicatesPage", parentPagination,
                     courseId, authorsPage, mcPage, tfPage, errorsPage, duplicateResult));
         }
-        model.addAttribute("extendedMcPagination", mcPagination);
-        model.addAttribute("extendedTfPagination", tfPagination);
-        model.addAttribute("extendedErrorPagination", errorPagination);
-        model.addAttribute("extendedDuplicatePagination", duplicatePagination);
-        model.addAttribute("extendedMcTotals", mcTotals);
-        model.addAttribute("extendedTfTotals", tfTotals);
-        model.addAttribute("extendedErrorTotals", errorTotals);
-        model.addAttribute("extendedDuplicateTotals", duplicateTotals);
+        model.addAttribute(ControllerSettings.ATTR_EXTENDED_MC_PAGINATION, mcPagination);
+        model.addAttribute(ControllerSettings.ATTR_EXTENDED_TF_PAGINATION, tfPagination);
+        model.addAttribute(ControllerSettings.ATTR_EXTENDED_ERROR_PAGINATION, errorPagination);
+        model.addAttribute(ControllerSettings.ATTR_EXTENDED_DUPLICATE_PAGINATION, duplicatePagination);
+        model.addAttribute(ControllerSettings.ATTR_EXTENDED_MC_TOTALS, mcTotals);
+        model.addAttribute(ControllerSettings.ATTR_EXTENDED_TF_TOTALS, tfTotals);
+        model.addAttribute(ControllerSettings.ATTR_EXTENDED_ERROR_TOTALS, errorTotals);
+        model.addAttribute(ControllerSettings.ATTR_EXTENDED_DUPLICATE_TOTALS, duplicateTotals);
     }
 
     private <T> PaginationView buildExtendedPagination(Long questionBankId, Long authorId, String pageParam,
@@ -454,97 +478,131 @@ public class ThyQuestionBankController {
 
         HttpEntity<QuestionBankUpsertDto> entity = sessionService.createAuthorizedRequest(toUpsertDto(questionBankDto));
         try {
-            restTemplate.postForEntity(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS, entity, QuestionBankDto.class);
+            businessApiClient.postForEntity(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS, entity, QuestionBankDto.class);
             redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_QUESTION_BANK_CREATED_SUCCESS);
         } catch (Exception e) {
-            log.atError().setCause(e).log("Failed to create questionBank");
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_QUESTION_BANK_CREATE_FAILED);
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_QUESTION_BANK_CREATE_FAILED);
+            log.atError().setCause(e).addArgument(error.code()).log("Failed to create questionBank; code={}");
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
         }
         return ControllerSettings.VIEW_REDIRECT_QUESTION_BANK;
     }
 
     @GetMapping("/edit/{id}")
-    public String editQuestionBankForm(@PathVariable Long id, Model model, RedirectAttributes redirectAttributes) {
+    public String editQuestionBankForm(@PathVariable(ControllerSettings.PATH_ID) Long id, @RequestParam(required = false) Long courseId,
+                                       @RequestParam(required = false) Integer page,
+                                       @RequestParam(required = false) Integer pageSize, Model model, RedirectAttributes redirectAttributes) {
+        populateBankEditorContext(courseId, page, pageSize, model);
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
-        // Fetch all courses for dropdown
-        List<CourseDto> allCourses = fetchCoursesFromAPI();
-        model.addAttribute(ControllerSettings.ATTR_COURSES, allCourses);
         model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, sessionService.getLoggedInUser());
 
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
         try {
-            ResponseEntity<QuestionBankDto> response = restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id, HttpMethod.GET, entity, QuestionBankDto.class);
+            // Fetch all courses for dropdown
+            List<CourseDto> allCourses = fetchCoursesFromAPI();
+            model.addAttribute(ControllerSettings.ATTR_COURSES, allCourses);
+            ResponseEntity<QuestionBankDto> response = businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id, HttpMethod.GET, entity, QuestionBankDto.class);
             QuestionBankDto questionBankDto = response.getBody();
             model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK, questionBankDto);
             return ControllerSettings.QUESTION_BANK_EDITOR;
         } catch (HttpClientErrorException.NotFound e) {
             log.atWarn().addArgument(id).log("QuestionBank with id {} not found (404) during edit");
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_QUESTION_BANK_NOT_FOUND_DELETED);
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG,
+                    errorTranslator.translate(e, ControllerSettings.MSG_QUESTION_BANK_NOT_FOUND_DELETED).message());
             return ControllerSettings.VIEW_REDIRECT_QUESTION_BANK;
         } catch (HttpClientErrorException.Forbidden e) {
             log.atError().addArgument(id).log("Access forbidden to questionBank with id {} (403) during edit");
             sessionService.invalidateCurrentSession();
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN);
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG,
+                    errorTranslator.translate(e, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN).message());
             return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).log("Failed to fetch questionBank for edit with id {}");
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_QUESTION_BANK_LOAD_FOR_EDIT_FAILED);
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_QUESTION_BANK_LOAD_FOR_EDIT_FAILED);
+            log.atError().setCause(e).addArgument(id).addArgument(error.code()).log("Failed to fetch questionBank for edit with id {}; code={}");
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
             return ControllerSettings.VIEW_REDIRECT_QUESTION_BANK;
         }
     }
 
     @PostMapping("/edit/{id}")
-    public String updateQuestionBank(@PathVariable Long id, @ModelAttribute QuestionBankDto questionBankDto, RedirectAttributes redirectAttributes) {
+    public String updateQuestionBank(@PathVariable(ControllerSettings.PATH_ID) Long id, @ModelAttribute QuestionBankDto questionBankDto, RedirectAttributes redirectAttributes) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
         HttpEntity<QuestionBankUpsertDto> entity = sessionService.createAuthorizedRequest(toUpsertDto(questionBankDto));
         try {
-            restTemplate.put(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id, entity);
+            businessApiClient.put(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id, entity);
             redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_QUESTION_BANK_UPDATED_SUCCESS);
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).log("Failed to update questionBank with id {}");
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_QUESTION_BANK_UPDATE_FAILED);
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_QUESTION_BANK_UPDATE_FAILED);
+            log.atError().setCause(e).addArgument(id).addArgument(error.code()).log("Failed to update questionBank with id {}; code={}");
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
         }
         return ControllerSettings.VIEW_REDIRECT_QUESTION_BANK;
     }
 
     @PostMapping("/delete/{id}")
-    public String deleteQuestionBank(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+    public String deleteQuestionBank(@PathVariable(ControllerSettings.PATH_ID) Long id, RedirectAttributes redirectAttributes) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
         try {
-            restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id, HttpMethod.DELETE, entity, Void.class);
+            businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id, HttpMethod.DELETE, entity, Void.class);
             redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_QUESTION_BANK_DELETED_SUCCESS);
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).log("Failed to delete questionBank with id {}");
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_QUESTION_BANK_DELETE_FAILED);
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_QUESTION_BANK_DELETE_FAILED);
+            log.atError().setCause(e).addArgument(id).addArgument(error.code()).log("Failed to delete questionBank with id {}; code={}");
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
         }
         return ControllerSettings.VIEW_REDIRECT_QUESTION_BANK;
     }
 
     @PostMapping("/save")
-    public String saveQuestionBank(@ModelAttribute QuestionBankDto questionBankDto, RedirectAttributes redirectAttributes) {
+    public String saveQuestionBank(@ModelAttribute QuestionBankDto questionBankDto,
+                                   @RequestParam(required = false) Long contextCourseId,
+                                   @RequestParam(required = false) Integer page,
+                                   @RequestParam(required = false) Integer pageSize, RedirectAttributes redirectAttributes, Model model) {
+        populateBankEditorContext(contextCourseId, page, pageSize, model);
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
         HttpEntity<QuestionBankUpsertDto> entity = sessionService.createAuthorizedRequest(toUpsertDto(questionBankDto));
         try {
             if (questionBankDto.getId() == null) {
-                restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS, HttpMethod.POST, entity, QuestionBankDto.class);
+                businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS, HttpMethod.POST, entity, QuestionBankDto.class);
                 redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_QUESTION_BANK_CREATED_SUCCESS);
             } else {
-                restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + questionBankDto.getId(), HttpMethod.PUT, entity, Void.class);
+                businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + questionBankDto.getId(), HttpMethod.PUT, entity, Void.class);
                 redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_QUESTION_BANK_UPDATED_SUCCESS);
             }
         } catch (Exception ex) {
-            log.atError().setCause(ex).addArgument(ex.getMessage()).log("Failed to save questionBank: {}");
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_QUESTION_BANK_SAVE_FAILED);
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_QUESTION_BANK_SAVE_FAILED);
+            log.atError().setCause(ex).addArgument(error.code()).log("Failed to save questionBank; code={}");
+            if (error.code() == com.unitbv.myquiz.error.contract.ApiErrorCode.AUTHENTICATION_REQUIRED) {
+                sessionService.invalidateCurrentSession();
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
+            model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK, questionBankDto);
+            try {
+                model.addAttribute(ControllerSettings.ATTR_COURSES, fetchCoursesFromAPI());
+            } catch (Exception ignored) {
+                model.addAttribute(ControllerSettings.ATTR_COURSES, questionBankDto.getCourse() == null
+                        ? List.of() : List.of(new CourseDto(null, questionBankDto.getCourse())));
+            }
+            return ControllerSettings.QUESTION_BANK_EDITOR;
         }
-        return ControllerSettings.VIEW_REDIRECT_QUESTION_BANK;
+        return "redirect:" + buildQuestionBankListBackUrl(page, pageSize, contextCourseId);
+    }
+
+    private void populateBankEditorContext(Long courseId, Integer page, Integer pageSize, Model model) {
+        model.addAttribute(ControllerSettings.ATTR_SELECTED_COURSE_ID, courseId);
+        model.addAttribute(ControllerSettings.ATTR_CURRENT_PAGE, page);
+        model.addAttribute(ControllerSettings.ATTR_PAGE_SIZE, pageSize);
+        model.addAttribute(ControllerSettings.ATTR_BACK_TO_QUESTION_BANKS_URL, buildQuestionBankListBackUrl(page, pageSize, courseId));
     }
 
     private QuestionBankUpsertDto toUpsertDto(QuestionBankDto questionBankDto) {
@@ -555,24 +613,35 @@ public class ThyQuestionBankController {
     }
 
     @GetMapping("/new")
-    public String newQuestionBank(Model model) {
+    public String newQuestionBank(@RequestParam(required = false) Long courseId,
+                                  @RequestParam(required = false) Integer page,
+                                  @RequestParam(required = false) Integer pageSize, Model model) {
+        populateBankEditorContext(courseId, page, pageSize, model);
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
-        // Fetch all courses for dropdown
-        List<CourseDto> allCourses = fetchCoursesFromAPI();
-        model.addAttribute(ControllerSettings.ATTR_COURSES, allCourses);
         model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, sessionService.getLoggedInUser());
         model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK, new QuestionBankDto());
-        return ControllerSettings.QUESTION_BANK_EDITOR;
+        try {
+            // Fetch all courses for dropdown
+            model.addAttribute(ControllerSettings.ATTR_COURSES, fetchCoursesFromAPI());
+            return ControllerSettings.QUESTION_BANK_EDITOR;
+        } catch (Exception e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(
+                    e, ControllerSettings.MSG_QUESTION_BANK_LOAD_FAILED);
+            log.atError().setCause(e).addArgument(error.code())
+                    .log("Failed to load courses for new question bank; code={}");
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
+            return ControllerSettings.QUESTION_BANK_EDITOR;
+        }
     }
 
     @GetMapping("/{id}/export-mc")
-    public void exportQuestionBankMC(@PathVariable Long id, HttpServletResponse response) throws IOException {
+    public void exportQuestionBankMC(@PathVariable(ControllerSettings.PATH_ID) Long id, HttpServletResponse response) throws IOException {
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
         String url = apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id + "/export-mc";
         try {
-            ResponseEntity<byte[]> apiResponse = restTemplate.exchange(url, HttpMethod.GET, entity, byte[].class);
+            ResponseEntity<byte[]> apiResponse = businessApiClient.exchange(url, HttpMethod.GET, entity, byte[].class);
             response.setContentType("text/csv; charset=UTF-8");
             String filename = "questionBank_" + id + "_mc.csv";
             response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ControllerSettings.HEADER_ATTACHMENT_FILENAME_PREFIX + filename);
@@ -580,24 +649,17 @@ public class ThyQuestionBankController {
             if (body != null) {
                 StreamUtils.copy(body, response.getOutputStream());
             }
-        } catch (HttpClientErrorException.NotFound e) {
-            log.atWarn().addArgument(id).log("QuestionBank with id {} not found for MC export (404)");
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, ControllerSettings.MSG_QUESTION_BANK_NOT_FOUND);
-        } catch (HttpClientErrorException.Forbidden e) {
-            log.atError().addArgument(id).log("Access forbidden for MC export of questionBank {} (403)");
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, ControllerSettings.MSG_ACCESS_DENIED);
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).addArgument(e.getMessage()).log("Failed to export MC questionBank {}: {}");
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, ControllerSettings.MSG_EXPORT_FAILED);
+            sendExportError(response, e, ControllerSettings.MSG_EXPORT_FAILED);
         }
     }
 
     @GetMapping("/{id}/export-tf")
-    public void exportQuestionBankTrueFalse(@PathVariable Long id, HttpServletResponse response) throws IOException {
+    public void exportQuestionBankTrueFalse(@PathVariable(ControllerSettings.PATH_ID) Long id, HttpServletResponse response) throws IOException {
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
         String url = apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id + "/export-tf";
         try {
-            ResponseEntity<byte[]> apiResponse = restTemplate.exchange(url, HttpMethod.GET, entity, byte[].class);
+            ResponseEntity<byte[]> apiResponse = businessApiClient.exchange(url, HttpMethod.GET, entity, byte[].class);
             response.setContentType("text/csv; charset=UTF-8");
             String filename = "questionBank_" + id + "_tf.csv";
             response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ControllerSettings.HEADER_ATTACHMENT_FILENAME_PREFIX + filename);
@@ -605,24 +667,17 @@ public class ThyQuestionBankController {
             if (body != null) {
                 StreamUtils.copy(body, response.getOutputStream());
             }
-        } catch (HttpClientErrorException.NotFound e) {
-            log.atWarn().addArgument(id).log("QuestionBank with id {} not found for TF export (404)");
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, ControllerSettings.MSG_QUESTION_BANK_NOT_FOUND);
-        } catch (HttpClientErrorException.Forbidden e) {
-            log.atError().addArgument(id).log("Access forbidden for TF export of questionBank {} (403)");
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, ControllerSettings.MSG_ACCESS_DENIED);
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).addArgument(e.getMessage()).log("Failed to export TF questionBank {}: {}");
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, ControllerSettings.MSG_EXPORT_FAILED);
+            sendExportError(response, e, ControllerSettings.MSG_EXPORT_FAILED);
         }
     }
 
     @GetMapping("/{id}/export-xml")
-    public void exportQuestionBankXml(@PathVariable Long id, HttpServletResponse response) throws IOException {
+    public void exportQuestionBankXml(@PathVariable(ControllerSettings.PATH_ID) Long id, HttpServletResponse response) throws IOException {
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
         String url = apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id + "/export-xml";
         try {
-            ResponseEntity<byte[]> apiResponse = restTemplate.exchange(url, HttpMethod.GET, entity, byte[].class);
+            ResponseEntity<byte[]> apiResponse = businessApiClient.exchange(url, HttpMethod.GET, entity, byte[].class);
             response.setContentType("application/xml; charset=UTF-8");
             String filename = "questionBank_" + id + ".xml";
             String apiDisposition = apiResponse.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
@@ -631,36 +686,32 @@ public class ThyQuestionBankController {
             if (body != null) {
                 StreamUtils.copy(body, response.getOutputStream());
             }
-        } catch (HttpClientErrorException.NotFound e) {
-            log.atWarn().addArgument(id).log("QuestionBank with id {} not found for XML export (404)");
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, ControllerSettings.MSG_QUESTION_BANK_NOT_FOUND);
-        } catch (HttpClientErrorException.Forbidden e) {
-            log.atError().addArgument(id).log("Access forbidden for XML export of questionBank {} (403)");
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, ControllerSettings.MSG_ACCESS_DENIED);
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).addArgument(e.getMessage()).log("Failed to export XML for questionBank {}: {}");
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, ControllerSettings.MSG_EXPORT_FAILED);
+            sendExportError(response, e, ControllerSettings.MSG_EXPORT_FAILED);
         }
     }
 
 
-    @GetMapping("/{id}/delete")
-    public String getDeleteQuestionBank(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+    @PostMapping("/{id}/delete")
+    public String getDeleteQuestionBank(@PathVariable(ControllerSettings.PATH_ID) Long id, @RequestParam(required = false) Integer page,
+                                        @RequestParam(required = false) Integer pageSize,
+                                        @RequestParam(required = false) Long courseId, RedirectAttributes redirectAttributes) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
         try {
-            restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id, HttpMethod.DELETE, entity, Void.class);
+            businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS_SLASH + id, HttpMethod.DELETE, entity, Void.class);
             redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_QUESTION_BANK_DELETED_SUCCESS);
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).log("Failed to delete questionBank with id {} via GET");
-            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_QUESTION_BANK_DELETE_FAILED);
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_QUESTION_BANK_DELETE_FAILED);
+            log.atError().setCause(e).addArgument(id).addArgument(error.code()).log("Failed to delete questionBank with id {} via POST; code={}");
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
         }
-        return ControllerSettings.VIEW_REDIRECT_QUESTION_BANK;
+        return "redirect:" + buildQuestionBankListBackUrl(page, pageSize, courseId);
     }
 
     @GetMapping("/{id}/statistics")
-    public String questionBankStatistics(@PathVariable Long id,
+    public String questionBankStatistics(@PathVariable(ControllerSettings.PATH_ID) Long id,
                                          @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
                                          @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
                                          @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) Long courseId,
@@ -679,7 +730,7 @@ public class ThyQuestionBankController {
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
         String url = apiBaseUrl + ControllerSettings.API_QUESTION_BANKS + "/" + id + "/statistics";
         try {
-            ResponseEntity<QuestionBankStatisticsDto> response = restTemplate.exchange(url, HttpMethod.GET, entity, QuestionBankStatisticsDto.class);
+            ResponseEntity<QuestionBankStatisticsDto> response = businessApiClient.exchange(url, HttpMethod.GET, entity, QuestionBankStatisticsDto.class);
             QuestionBankStatisticsDto stats = response.getBody();
             if (stats != null) {
                 model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK, stats.getQuestionBank());
@@ -691,22 +742,31 @@ public class ThyQuestionBankController {
             return ControllerSettings.VIEW_QUESTION_BANK_STATISTICS;
         } catch (HttpClientErrorException.NotFound e) {
             log.atWarn().addArgument(id).log("QuestionBank with id {} not found for statistics (404)");
-            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_QUESTION_BANK_NOT_FOUND);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG,
+                    errorTranslator.translate(e, ControllerSettings.MSG_QUESTION_BANK_NOT_FOUND).message());
             model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK, new QuestionBankDto());
             model.addAttribute(ControllerSettings.ATTR_AUTHOR_STATS, new ArrayList<>());
             return ControllerSettings.VIEW_QUESTION_BANK_STATISTICS;
         } catch (HttpClientErrorException.Forbidden e) {
             log.atError().addArgument(id).log("Access forbidden to statistics for questionBank {} (403)");
-            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_ACCESS_DENIED_PLAIN);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG,
+                    errorTranslator.translate(e, ControllerSettings.MSG_ACCESS_DENIED_PLAIN).message());
             model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK, new QuestionBankDto());
             model.addAttribute(ControllerSettings.ATTR_AUTHOR_STATS, new ArrayList<>());
             return ControllerSettings.VIEW_QUESTION_BANK_STATISTICS;
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id).addArgument(e.getMessage()).log("Failed to fetch statistics for questionBank {}: {}");
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.MSG_COULD_NOT_LOAD_STATISTICS);
+            log.atError().setCause(e).addArgument(id).addArgument(error.code()).log("Failed to fetch statistics for questionBank {}; code={}");
             model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK, new QuestionBankDto());
             model.addAttribute(ControllerSettings.ATTR_AUTHOR_STATS, new ArrayList<>());
-            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, ControllerSettings.MSG_COULD_NOT_LOAD_STATISTICS);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MSG, error.message());
             return ControllerSettings.VIEW_QUESTION_BANK_STATISTICS;
         }
+    }
+
+    private void sendExportError(HttpServletResponse response, Throwable failure, String fallbackMessage) throws IOException {
+        ApiErrorTranslator.UiError error = errorTranslator.translate(failure, fallbackMessage);
+        log.atError().setCause(failure).addArgument(error.code()).log("QuestionBank export failed; code={}");
+        response.sendError(error.code().defaultStatus(), error.message());
     }
 }

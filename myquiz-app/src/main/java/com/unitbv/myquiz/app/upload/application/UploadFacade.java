@@ -1,7 +1,7 @@
 package com.unitbv.myquiz.app.upload.application;
 
 import com.unitbv.myquiz.api.dto.ArchiveFolderUploadResultDto;
-import com.unitbv.myquiz.api.dto.ArchiveUploadResult;
+import com.unitbv.myquiz.api.dto.ArchiveUploadResultDto;
 import com.unitbv.myquiz.api.types.StudyYear;
 import com.unitbv.myquiz.api.types.TemplateType;
 import com.unitbv.myquiz.app.upload.application.handler.ArchiveFolderUploadHandler;
@@ -46,7 +46,7 @@ public class UploadFacade implements UploadApplicationService {
     }
 
     @Override
-    public ArchiveUploadResult processArchiveUpload(MultipartFile archive, Long courseId, String questionBankName, StudyYear studyYear) throws IOException {
+    public ArchiveUploadResultDto processArchiveUpload(MultipartFile archive, Long courseId, String questionBankName, StudyYear studyYear) throws IOException {
         return archiveUploadHandler.processArchiveUpload(archive, courseId, questionBankName, studyYear);
     }
 }

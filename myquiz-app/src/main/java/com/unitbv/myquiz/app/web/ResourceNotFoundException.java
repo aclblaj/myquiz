@@ -1,15 +1,18 @@
 package com.unitbv.myquiz.app.web;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.ResponseStatus;
+import com.unitbv.myquiz.app.exception.ApiException;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
 
 /**
  * Exception thrown when a requested resource is not found.
  */
-@ResponseStatus(HttpStatus.NOT_FOUND)
-public class ResourceNotFoundException extends RuntimeException {
+public class ResourceNotFoundException extends ApiException {
     public ResourceNotFoundException(String message) {
-        super(message);
+        super(ApiErrorCode.RESOURCE_NOT_FOUND, message);
+    }
+
+    public ResourceNotFoundException(ApiErrorCode errorCode, String message) {
+        super(errorCode, message);
     }
 }
 

@@ -1,6 +1,6 @@
 package com.unitbv.myquiz.app.upload.domain.parsing;
 
-import com.unitbv.myquiz.api.dto.AuthorInfo;
+import com.unitbv.myquiz.api.dto.AuthorSummaryDto;
 import com.unitbv.myquiz.api.dto.QuestionDto;
 import com.unitbv.myquiz.api.types.QuestionType;
 import org.springframework.stereotype.Component;
@@ -60,7 +60,7 @@ public class XmlQuestionParser {
                 QuestionDto dto = new QuestionDto();
                 dto.setTitle(parsedName.title());
                 dto.setChapter(parsedName.chapter());
-                dto.setAuthor(AuthorInfo.builder()
+                dto.setAuthor(AuthorSummaryDto.builder()
                         .name(parsedName.initials())
                         .initials(parsedName.initials())
                         .build());
@@ -85,7 +85,7 @@ public class XmlQuestionParser {
             }
             return parsed;
         } catch (IOException | ParserConfigurationException | SAXException e) {
-            throw new IllegalArgumentException("Invalid XML format: " + e.getMessage(), e);
+            throw new IllegalArgumentException("Invalid XML format", e);
         }
     }
 
@@ -113,7 +113,7 @@ public class XmlQuestionParser {
         }
         dto.setWeightTrue(trueWeight != null ? trueWeight : 0d);
         dto.setWeightFalse(falseWeight != null ? falseWeight : 0d);
-        dto.setResponse1("True");
+        dto.setResponse1(trueWeight != null && falseWeight != null && falseWeight > trueWeight ? "False" : "True");
     }
 
     private QuestionType resolveXmlQuestionType(String xmlType) {

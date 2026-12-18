@@ -8,7 +8,8 @@ import lombok.Data;
  * Permissions define what actions can be performed on specific resources.
  */
 @Entity
-@Table(name = "permissions")
+@Table(name = "permissions", uniqueConstraints = @UniqueConstraint(
+    name = "permissions_name_key", columnNames = "name"))
 @Data
 public class Permission {
 
@@ -17,7 +18,7 @@ public class Permission {
     @Column(name = "permission_id")
     private Long id;
 
-    @Column(name = "name", nullable = false, unique = true, length = 50)
+    @Column(name = "name", nullable = false, length = 50)
     private String name;
 
     @Column(name = "description", length = 255)

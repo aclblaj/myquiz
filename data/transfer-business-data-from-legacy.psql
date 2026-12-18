@@ -1,0 +1,86 @@
+-- Copy business rows from the legacy `myquiz` database into `myquiz_business`.
+-- Run with psql inside the postgres container as the myquiz_user superuser.
+-- The destination business tables must be empty. The legacy source is untouched.
+-- IAM tables (users, roles, permissions, role_permissions, user_roles) are excluded.
+\set ON_ERROR_STOP on
+
+\connect myquiz myquiz_user
+
+\copy (SELECT id, created_at, reference_text, updated_at, question_id FROM public.answers_reference ORDER BY id) TO '/tmp/legacy_business_answers_reference.csv' WITH (FORMAT csv)
+\copy (SELECT id, file_name, file_size, processed_at, question_bank_id FROM public.archive_import ORDER BY id) TO '/tmp/legacy_business_archive_import.csv' WITH (FORMAT csv)
+\copy (SELECT id, created_at, initials, name, updated_at FROM public.author ORDER BY id) TO '/tmp/legacy_business_author.csv' WITH (FORMAT csv)
+\copy (SELECT id, course, created_at, description, semester, university_year, updated_at FROM public.course ORDER BY id) TO '/tmp/legacy_business_course.csv' WITH (FORMAT csv)
+\copy (SELECT id, author_id, course_id, course_name, duplicate_errors_created, duplicate_errors_removed, duplicate_links_removed, duration_ms, ended_at, multichoice_questions, question_bank_id, saved_at, started_at, strategy, total_questions, truefalse_questions FROM public.duplicate_recompute_history ORDER BY id) TO '/tmp/legacy_business_duplicate_recompute_history.csv' WITH (FORMAT csv)
+\copy (SELECT id, chapter, created_at, crt_no, response1, response2, response3, response4, text, title, type, updated_at, weight_false, weight_response1, weight_response2, weight_response3, weight_response4, weight_true, question_bank_author_id FROM public.question ORDER BY id) TO '/tmp/legacy_business_question.csv' WITH (FORMAT csv)
+\copy (SELECT qb.id, qb.created_at, qb.name, qb.updated_at, qb.course_id, COALESCE(qb.study_year, CASE WHEN c.study_year ~ '^[0-9]{4}-[0-9]{4}$' THEN 'Y' || replace(c.study_year, '-', '_') END) FROM public.question_bank qb LEFT JOIN public.course c ON c.id = qb.course_id ORDER BY qb.id) TO '/tmp/legacy_business_question_bank.csv' WITH (FORMAT csv)
+\copy (SELECT id, created_at, source, template_type, updated_at, author_id, question_bank_id FROM public.question_bank_author ORDER BY id) TO '/tmp/legacy_business_question_bank_author.csv' WITH (FORMAT csv)
+\copy (SELECT id, created_at, COALESCE(status, 'OPEN'), duplicate_question_id, question_id FROM public.question_duplicate ORDER BY id) TO '/tmp/legacy_business_question_duplicate.csv' WITH (FORMAT csv)
+\copy (SELECT id, created_at, description, row_number, status, question_id FROM public.question_error ORDER BY id) TO '/tmp/legacy_business_question_error.csv' WITH (FORMAT csv)
+
+\connect myquiz_business myquiz_user
+
+BEGIN;
+LOCK TABLE public.answers_reference, public.archive_import, public.author, public.course,
+    public.duplicate_recompute_history, public.duplicate_deletion_job, public.question,
+    public.question_bank, public.question_bank_author, public.question_duplicate,
+    public.question_error IN ACCESS EXCLUSIVE MODE;
+
+DO $$
+DECLARE
+    existing_rows bigint;
+BEGIN
+    SELECT SUM(row_count) INTO existing_rows
+    FROM (
+        SELECT COUNT(*) AS row_count FROM public.answers_reference
+        UNION ALL SELECT COUNT(*) FROM public.archive_import
+        UNION ALL SELECT COUNT(*) FROM public.author
+        UNION ALL SELECT COUNT(*) FROM public.course
+        UNION ALL SELECT COUNT(*) FROM public.duplicate_recompute_history
+        UNION ALL SELECT COUNT(*) FROM public.duplicate_deletion_job
+        UNION ALL SELECT COUNT(*) FROM public.question
+        UNION ALL SELECT COUNT(*) FROM public.question_bank
+        UNION ALL SELECT COUNT(*) FROM public.question_bank_author
+        UNION ALL SELECT COUNT(*) FROM public.question_duplicate
+        UNION ALL SELECT COUNT(*) FROM public.question_error
+    ) AS target_counts;
+
+    IF existing_rows <> 0 THEN
+        RAISE EXCEPTION 'Target business tables are not empty; refusing to copy legacy rows';
+    END IF;
+END $$;
+
+\copy public.author (id, created_at, initials, name, updated_at) FROM '/tmp/legacy_business_author.csv' WITH (FORMAT csv)
+\copy public.course (id, course, created_at, description, semester, university_year, updated_at) FROM '/tmp/legacy_business_course.csv' WITH (FORMAT csv)
+\copy public.question_bank (id, created_at, name, updated_at, course_id, study_year) FROM '/tmp/legacy_business_question_bank.csv' WITH (FORMAT csv)
+\copy public.question_bank_author (id, created_at, source, template_type, updated_at, author_id, question_bank_id) FROM '/tmp/legacy_business_question_bank_author.csv' WITH (FORMAT csv)
+\copy public.question (id, chapter, created_at, crt_no, response1, response2, response3, response4, text, title, type, updated_at, weight_false, weight_response1, weight_response2, weight_response3, weight_response4, weight_true, question_bank_author_id) FROM '/tmp/legacy_business_question.csv' WITH (FORMAT csv)
+\copy public.answers_reference (id, created_at, reference_text, updated_at, question_id) FROM '/tmp/legacy_business_answers_reference.csv' WITH (FORMAT csv)
+\copy public.archive_import (id, file_name, file_size, processed_at, question_bank_id) FROM '/tmp/legacy_business_archive_import.csv' WITH (FORMAT csv)
+\copy public.question_duplicate (id, created_at, status, duplicate_question_id, question_id) FROM '/tmp/legacy_business_question_duplicate.csv' WITH (FORMAT csv)
+\copy public.question_error (id, created_at, description, row_number, status, question_id) FROM '/tmp/legacy_business_question_error.csv' WITH (FORMAT csv)
+\copy public.duplicate_recompute_history (id, author_id, course_id, course_name, duplicate_errors_created, duplicate_errors_removed, duplicate_links_removed, duration_ms, ended_at, multichoice_questions, question_bank_id, saved_at, started_at, strategy, total_questions, truefalse_questions) FROM '/tmp/legacy_business_duplicate_recompute_history.csv' WITH (FORMAT csv)
+
+SELECT setval('public.answers_reference_seq', COALESCE(MAX(id), 1), COUNT(*) > 0) FROM public.answers_reference;
+SELECT setval('public.archive_import_seq', COALESCE(MAX(id), 1), COUNT(*) > 0) FROM public.archive_import;
+SELECT setval('public.author_seq', COALESCE(MAX(id), 1), COUNT(*) > 0) FROM public.author;
+SELECT setval('public.course_seq', COALESCE(MAX(id), 1), COUNT(*) > 0) FROM public.course;
+SELECT setval('public.dup_recompute_history_seq', COALESCE(MAX(id), 1), COUNT(*) > 0) FROM public.duplicate_recompute_history;
+SELECT setval('public.question_seq', COALESCE(MAX(id), 1), COUNT(*) > 0) FROM public.question;
+SELECT setval('public.question_bank_seq', COALESCE(MAX(id), 1), COUNT(*) > 0) FROM public.question_bank;
+SELECT setval('public.question_bank_author_seq', COALESCE(MAX(id), 1), COUNT(*) > 0) FROM public.question_bank_author;
+SELECT setval('public.question_duplicate_seq', COALESCE(MAX(id), 1), COUNT(*) > 0) FROM public.question_duplicate;
+SELECT setval('public.question_error_seq', COALESCE(MAX(id), 1), COUNT(*) > 0) FROM public.question_error;
+
+COMMIT;
+
+SELECT 'answers_reference' AS table_name, COUNT(*) AS rows FROM public.answers_reference
+UNION ALL SELECT 'archive_import', COUNT(*) FROM public.archive_import
+UNION ALL SELECT 'author', COUNT(*) FROM public.author
+UNION ALL SELECT 'course', COUNT(*) FROM public.course
+UNION ALL SELECT 'duplicate_recompute_history', COUNT(*) FROM public.duplicate_recompute_history
+UNION ALL SELECT 'question', COUNT(*) FROM public.question
+UNION ALL SELECT 'question_bank', COUNT(*) FROM public.question_bank
+UNION ALL SELECT 'question_bank_author', COUNT(*) FROM public.question_bank_author
+UNION ALL SELECT 'question_duplicate', COUNT(*) FROM public.question_duplicate
+UNION ALL SELECT 'question_error', COUNT(*) FROM public.question_error
+ORDER BY table_name;

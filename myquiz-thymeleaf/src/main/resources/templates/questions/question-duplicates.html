@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Question Duplicates</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <div class="list-page-header">
+        <div><h1 class="list-page-title">🔀 Question Duplicates</h1><p class="ui-description">Compare related questions and manage duplicate links.</p></div>
+        <a th:href="${backToQuestionsUrl != null ? backToQuestionsUrl : '/questions'}" class="btn btn-outline">↩️ Back to Questions</a>
+    </div>
+
+    <div th:replace="~{fragments/ui :: notice(${successMessage}, 'success')}"></div>
+    <div th:replace="~{fragments/ui :: notice(${errorMessage}, 'error')}"></div>
+
+    <div th:if="${question != null}" class="form-container mt-3 mb-4">
+        <h2>Source Question</h2>
+        <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="detail-table">
+            <tr>
+                <th scope="row">ID</th>
+                <td th:text="${question.id != null ? question.id : '-'}"></td>
+            </tr>
+            <tr>
+                <th scope="row">Type</th>
+                <td th:text="${question.type != null ? question.type : '-'}"></td>
+            </tr>
+            <tr>
+                <th scope="row">Title</th>
+                <td th:text="${question.title != null ? question.title : '-'}"></td>
+            </tr>
+            <tr>
+                <th scope="row">Question Text</th>
+                <td th:text="${question.text != null ? question.text : '-'}"></td>
+            </tr>
+            <tr th:if="${question.type == T(com.unitbv.myquiz.api.types.QuestionType).MULTICHOICE}">
+                <th scope="row">Responses</th>
+                <td colspan="1" class="text-cell">
+                    <div><span>1. </span><span th:text="${question.response1 != null ? question.response1 : '-'}"></span></div>
+                    <div><span>2. </span><span th:text="${question.response2 != null ? question.response2 : '-'}"></span></div>
+                    <div><span>3. </span><span th:text="${question.response3 != null ? question.response3 : '-'}"></span></div>
+                    <div><span>4. </span><span th:text="${question.response4 != null ? question.response4 : '-'}"></span></div>
+                </td>
+            </tr>
+            <tr th:unless="${question.type == T(com.unitbv.myquiz.api.types.QuestionType).MULTICHOICE}">
+                <th scope="row">Responses</th>
+                <td class="text-cell"><span th:text="${question.response1 != null ? question.response1 : '-'}"></span> (TRUE/FALSE)</td>
+            </tr>
+            <tr>
+                <th scope="row">Course</th>
+                <td th:text="${question.course != null ? question.course : '-'}"></td>
+            </tr>
+            <tr>
+                <th scope="row">Question Bank</th>
+                <td th:text="${question.questionBankName != null ? question.questionBankName : '-'}"></td>
+            </tr>
+            <tr>
+                <th scope="row">Author</th>
+                <td>
+                    <a th:if="${question.author != null and question.author.id != null}"
+                       th:href="@{/authors/{id}/details(id=${question.author.id})}"
+                       th:text="${question.author.name}"></a>
+                    <span th:if="${question.author == null or question.author.id == null}"
+                          th:text="${question.author != null ? question.author.name : '-'}"></span>
+                </td>
+            </tr>
+            <tr>
+                <th scope="row">Duplicate Count</th>
+                <td th:text="${question.duplicateCount != null ? question.duplicateCount : 0}"></td>
+            </tr>
+        </table></div>
+        <div class="mt-3" th:insert="~{fragments/actions/questions :: question-actions(${question}, ${currentPage}, ${pageSize}, ${selectedCourseId}, ${selectedAuthorId}, ${selectedQuestionBankId}, ${selectedType}, 'duplicates')}">
+        </div>
+    </div>
+
+    <div>
+        <form th:if="${duplicates != null and !#lists.isEmpty(duplicates) and question != null}"
+              th:action="@{'/questions/' + ${question.id} + '/duplicates/remove'}"
+              method="post">
+            <input type="hidden" name="backUrl" th:value="${backToQuestionsUrl}"/>
+            <input type="hidden" name="courseId" th:value="${selectedCourseId}"/>
+            <input type="hidden" name="questionBankId" th:value="${selectedQuestionBankId}"/>
+            <input type="hidden" name="authorId" th:value="${selectedAuthorId}"/>
+            <input type="hidden" name="type" th:value="${selectedType}"/>
+            <input type="hidden" name="page" th:value="${currentPage}"/>
+            <input type="hidden" name="pageSize" th:value="${pageSize}"/>
+            <input type="hidden" name="primaryQuestionId" th:value="${question.id}"/>
+            <div th:replace="~{fragments/tables::duplicate-table(
+            duplicates=${duplicates},
+            showSelection=${true},
+            showActions=${true},
+            backToQuestionsUrl=${backToQuestionsUrl},
+            selectedCourseId=${selectedCourseId},
+            selectedQuestionBankId=${selectedQuestionBankId},
+            selectedAuthorId=${selectedAuthorId},
+            selectedType=${selectedType},
+            currentPage=${currentPage},
+            pageSize=${pageSize},
+            primaryQuestionId=${question.id}
+        )}"></div>
+
+            <div class="mt-3 u-display-flex u-gap-0-5rem u-flex-wrap-wrap">
+                <button type="submit" class="btn btn-primary">✖️ Remove Selected Duplicate Links</button>
+            </div>
+        </form>
+
+        <form th:if="${duplicates != null and !#lists.isEmpty(duplicates) and question != null}"
+              th:action="@{'/questions/' + ${question.id} + '/duplicates/remove-all'}"
+              method="post" class="mt-2">
+            <input type="hidden" name="backUrl" th:value="${backToQuestionsUrl}"/>
+            <input type="hidden" name="courseId" th:value="${selectedCourseId}"/>
+            <input type="hidden" name="questionBankId" th:value="${selectedQuestionBankId}"/>
+            <input type="hidden" name="authorId" th:value="${selectedAuthorId}"/>
+            <input type="hidden" name="type" th:value="${selectedType}"/>
+            <input type="hidden" name="page" th:value="${currentPage}"/>
+            <input type="hidden" name="pageSize" th:value="${pageSize}"/>
+            <button type="submit" class="btn btn-delete" data-confirm="Delete ALL duplicate links for this question? This action cannot be undone and affects duplicates on every page, not just the current one.">
+                🗑️ Delete All Duplicates
+            </button>
+        </form>
+
+        <div th:if="${duplicates == null || #lists.isEmpty(duplicates)}" class="alert mt-3 ui-notice ui-notice-info" role="status">
+            No duplicates are currently linked to this question.
+        </div>
+    </div>
+    <div th:replace="~{fragments/pagination :: controls(${pagination}, 'duplicate(s)')}"></div>
+</main>
+
+
+
+</body>
+</html>

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Author Actions (shared across list/details) -->
+<th:block th:fragment="author-actions(author, page, pageSize, selectedCourseId, selectedAuthorId, selectedQuestionBankId)">
+ <a th:href="@{/questions(courseId=${selectedCourseId},authorId=${author.id},questionBankId=${selectedQuestionBankId},page=1,pageSize=${pageSize})}" class="btn btn-outline">Questions</a>
+ <a th:if="${menuPermissions == null or menuPermissions['canModifyAuthor']}" th:href="@{/authors/edit/{id}(id=${author.id},courseId=${selectedCourseId},questionBankId=${selectedQuestionBankId},page=${page},pageSize=${pageSize})}" class="btn btn-edit">Edit</a>
+ <details class="ui-actions-menu"><summary class="ui-actions-trigger"><span aria-hidden="true">⚙️</span> Author actions <span class="ui-actions-caret" aria-hidden="true">▾</span></summary><div class="ui-actions-body">
+  <a th:href="@{/authors/{id}/details(id=${author.id},courseId=${selectedCourseId},questionBankId=${selectedQuestionBankId},page=${page},pageSize=${pageSize})}" class="btn btn-outline">Details</a>
+  <details class="ui-confirm ui-action-divider" th:if="${menuPermissions == null or menuPermissions['canModifyAuthor']}"><summary>Delete author</summary><p>Delete this author permanently? This cannot be undone. Close this section to cancel.</p>
+  <form method="post" th:action="@{/authors/{id}(id=${author.id})}"><input type="hidden" name="_method" value="DELETE"><input type="hidden" name="courseId" th:value="${selectedCourseId}"><input type="hidden" name="authorId" th:value="${selectedAuthorId}"><input type="hidden" name="questionBankId" th:value="${selectedQuestionBankId}"><input type="hidden" name="page" th:value="${page}"><input type="hidden" name="pageSize" th:value="${pageSize}"><button type="submit" class="btn btn-delete">Confirm delete</button></form></details>
+ </div></details>
+</th:block>
+</body>
+</html>

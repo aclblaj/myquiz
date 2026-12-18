@@ -31,6 +31,10 @@ public class ThyMenuController {
 
     @Value("${jwt.secret}")
     private String jwtSecret;
+    @Value("${jwt.issuer}")
+    private String jwtIssuer;
+    @Value("${jwt.audience}")
+    private String jwtAudience;
 
     public ThyMenuController(SessionService sessionService) {
         this.sessionService = sessionService;
@@ -119,7 +123,8 @@ public class ThyMenuController {
     private Set<String> extractPermissions(String token) {
         try {
             SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-            Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+            Claims claims = Jwts.parser().verifyWith(key).requireIssuer(jwtIssuer)
+                    .requireAudience(jwtAudience).build().parseSignedClaims(token).getPayload();
 
             @SuppressWarnings("unchecked") List<String> permissionsList = claims.get("permissions", List.class);
             if (permissionsList != null) {

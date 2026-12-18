@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Authors List</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <div class="list-page-header">
+        <div><h1 class="list-page-title">👤 Authors</h1><p class="ui-description">Find authors and review their questions and data quality.</p></div>
+        <a th:if="${menuPermissions == null or menuPermissions['canModifyAuthor']}" th:with="returnUrl=@{/authors(courseId=${selectedCourseId},questionBankId=${selectedQuestionBankId},authorId=${selectedAuthorId},page=${currentPage},pageSize=${pageSize})}" th:href="@{/authors/new(returnTo=${returnUrl})}" class="btn btn-primary" title="Add New Author">➕ Add Author</a>
+    </div>
+
+    <!-- Search Filter Section -->
+    <div class="searchfilter">
+        <form method="get" th:action="@{/authors/filter}" class="searchfilter-form">
+            <div class="list-filter-field">
+                <label for="courseFilter" class="searchfilter-label">Course</label>
+                <select id="courseFilter" name="courseId" class="searchfilter-select">
+                    <option value="">All Courses</option>
+                    <option th:each="course : ${courses}" th:value="${course.id}"
+                            th:text="${course.name}"
+                            th:selected="${course.id == selectedCourseId}"></option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="questionBankFilter" class="searchfilter-label">Question Bank</label>
+                <select id="questionBankFilter" name="questionBankId" class="searchfilter-select">
+                    <option value="">All Question Banks</option>
+                    <option th:each="questionBank : ${questionBanks}"
+                            th:value="${questionBank.id}"
+                            th:text="${questionBank.name}"
+                            th:selected="${questionBank.id == selectedQuestionBankId}"></option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="authorFilter" class="searchfilter-label">Author</label>
+                <select id="authorFilter" name="authorId" class="searchfilter-select">
+                    <option value="">All Authors</option>
+                    <option th:each="author : ${authorList}"
+                            th:value="${author.id}"
+                            th:text="${author.name}"
+                            th:selected="${author.id == selectedAuthorId}"></option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="pageSize" class="searchfilter-label">Page Size</label>
+                <select id="pageSize" name="pageSize" class="searchfilter-select">
+                    <th:block th:replace="~{fragments/pagination :: page-size-options(${pageSize})}"></th:block>
+                </select>
+            </div>
+            <input type="hidden" name="page" value="1">
+            <button type="submit" class="btn-filter">🔍 Filter</button>
+            <a th:if="${selectedCourseId != null or selectedQuestionBankId != null or selectedAuthorId != null}" th:href="@{/authors(page=1,pageSize=${pageSize})}" class="btn btn-outline">Clear filters</a>
+        </form>
+    </div>
+
+    <div th:replace="~{fragments/ui :: notice(${message}, 'success')}"></div>
+    <div th:replace="~{fragments/ui :: notice(${errorMessage}, 'error')}"></div>
+
+    <!-- Styled Table -->
+    <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
+        <thead>
+        <tr>
+            <th scope="col">ID</th>
+            <th scope="col">Author Name</th>
+            <th scope="col">Initials</th>
+            <th scope="col">MC Questions</th>
+            <th scope="col">TF Questions</th>
+            <th scope="col">Total Questions</th>
+            <th scope="col">Errors</th>
+            <th scope="col">Duplicates</th>
+            <th scope="col">Actions</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:if="${authors != null}" th:each="author : ${authors}" class="data-row">
+            <td>
+                <a th:if="${author.id != null}"
+                   th:href="@{/authors/{id}/details(id=${author.id}, courseId=${selectedCourseId}, questionBankId=${selectedQuestionBankId}, page=${currentPage}, pageSize=${pageSize})}"
+                   th:text="${author.id}">1</a>
+                <span th:if="${author.id == null}">-</span>
+            </td>
+            <td th:text="${author.name != null ? author.name : '-'}"></td>
+            <td th:text="${author.initials != null ? author.initials : '-'}"></td>
+            <td th:text="${author.numberOfMultipleChoiceQuestions != null ? author.numberOfMultipleChoiceQuestions : 0}"></td>
+            <td th:text="${author.numberOfTrueFalseQuestions != null ? author.numberOfTrueFalseQuestions : 0}"></td>
+            <td th:text="${author.numberOfQuestions != null ? author.numberOfQuestions : 0}"></td>
+            <td th:text="${author.numberOfErrors != null ? author.numberOfErrors : 0}"></td>
+            <td th:text="${author.numberOfDuplicates != null ? author.numberOfDuplicates : 0}"></td>
+            <td class="action-cell"
+                th:insert="~{fragments/actions/authors :: author-actions(${author}, ${currentPage}, ${pageSize}, ${selectedCourseId}, ${selectedAuthorId}, ${selectedQuestionBankId})}">
+            </td>
+        </tr>
+        <tr th:if="${authors == null || #lists.isEmpty(authors)}" class="empty-row">
+            <td colspan="9" class="list-empty-message">No authors found for the selected criteria</td>
+        </tr>
+        </tbody>
+    </table></div>
+
+    <div th:replace="~{fragments/pagination :: controls(${pagination}, 'author(s)')}"></div>
+</main>
+
+
+
+</body>
+</html>

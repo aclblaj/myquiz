@@ -3,11 +3,11 @@ package com.unitbv.myquiz.app.upload.application.handler;
 import com.unitbv.myquiz.api.dto.ArchiveFolderItemDto;
 import com.unitbv.myquiz.api.dto.ArchiveFolderUploadResultDto;
 import com.unitbv.myquiz.api.dto.ArchiveImportDto;
-import com.unitbv.myquiz.api.dto.ArchiveUploadResult;
+import com.unitbv.myquiz.api.dto.ArchiveUploadResultDto;
 import com.unitbv.myquiz.api.dto.CourseDto;
 import com.unitbv.myquiz.api.types.StudyYear;
-import com.unitbv.myquiz.app.services.ArchiveImportService;
-import com.unitbv.myquiz.app.services.CourseService;
+import com.unitbv.myquiz.app.services.importing.ArchiveImportService;
+import com.unitbv.myquiz.app.services.course.CourseService;
 import com.unitbv.myquiz.app.upload.application.support.ArchiveFolderResultSupport;
 import com.unitbv.myquiz.app.upload.application.support.UploadNamingSupport;
 import org.slf4j.Logger;
@@ -94,7 +94,7 @@ public class ArchiveFolderUploadHandler {
                 CourseDto autoCourse = uploadNamingSupport.buildAutoCourse(uniqueCourseName);
                 autoCourse = courseService.createCourseIfNotExists(autoCourse);
 
-                ArchiveUploadResult uploadResult = archiveUploadHandler.processArchiveUpload(archive, autoCourse.getId(), uniqueQuestionBankName, studyYear, false);
+                ArchiveUploadResultDto uploadResult = archiveUploadHandler.processArchiveUpload(archive, autoCourse.getId(), uniqueQuestionBankName, studyYear, false);
 
                 archiveFolderResultSupport.markProcessed(result, item, uploadResult);
 

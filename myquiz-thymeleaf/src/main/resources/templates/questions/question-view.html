@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Question Details</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <div class="list-page-header">
+        <div><h1 class="list-page-title">📝 Question Details</h1><p class="ui-description">Review the question, its answers, and available actions.</p></div>
+        <a th:href="${backToQuestionsUrl != null ? backToQuestionsUrl : '/questions'}" class="btn btn-outline">↩️ Back to Questions</a>
+    </div>
+
+    <div th:replace="~{fragments/ui :: notice(${message}, 'success')}"></div>
+    <div th:replace="~{fragments/ui :: notice(${errorMessage}, 'error')}"></div>
+
+    <div th:if="${question != null}" class="form-container mt-3">
+        <h2>Question Information</h2>
+        <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="detail-table">
+            <tr>
+                <th scope="row">ID</th>
+                <td th:text="${question.id != null ? question.id : '-'}"></td>
+            </tr>
+            <tr>
+                <th scope="row">Type</th>
+                <td th:text="${question.type != null ? question.type : '-'}"></td>
+            </tr>
+            <tr>
+                <th scope="row">Title</th>
+                <td th:text="${question.title != null ? question.title : '-'}"></td>
+            </tr>
+            <tr>
+                <th scope="row">Chapter</th>
+                <td th:text="${question.chapter != null ? question.chapter : '-'}"></td>
+            </tr>
+            <tr>
+                <th scope="row">Course</th>
+                <td th:text="${question.course != null ? question.course : '-'}"></td>
+            </tr>
+            <tr>
+                <th scope="row">Author</th>
+                <td>
+                    <a th:if="${question.author != null and question.author.id != null}"
+                       th:href="@{/authors/{id}/details(id=${question.author.id})}"
+                       th:text="${question.author.name}"></a>
+                    <span th:if="${question.author == null or question.author.id == null}"
+                          th:text="${question.author != null ? question.author.name : '-'}"></span>
+                </td>
+            </tr>
+            <tr>
+                <th scope="row">Question Bank</th>
+                <td th:text="${question.questionBankName != null ? question.questionBankName : '-'}"></td>
+            </tr>
+            <tr>
+                <th scope="row">Text</th>
+                <td th:text="${question.text != null ? question.text : '-'}"></td>
+            </tr>
+            <tr th:if="${question.type == 'MULTICHOICE'}">
+                <th scope="row">Responses</th>
+                <td>
+                    <ul class="m-0 u-padding-left-1-2rem">
+                        <li th:text="${question.response1 != null ? question.response1 : '-'}"></li>
+                        <li th:text="${question.response2 != null ? question.response2 : '-'}"></li>
+                        <li th:text="${question.response3 != null ? question.response3 : '-'}"></li>
+                        <li th:text="${question.response4 != null ? question.response4 : '-'}"></li>
+                    </ul>
+                </td>
+            </tr>
+            <tr th:if="${question.type == 'TRUEFALSE'}">
+                <th scope="row">True/False</th>
+                <td th:text="${question.response1 != null ? question.response1 : '-'}"></td>
+            </tr>
+            <tr>
+                <th scope="row">Answers reference</th>
+                <td th:text="${question.answerReferenceText != null ? question.answerReferenceText : '-'}"></td>
+            </tr>
+        </table></div>
+
+        <div class="form-actions mt-3"
+             th:insert="~{fragments/actions/questions :: question-actions(${question}, ${currentPage}, ${pageSize}, ${selectedCourseId}, ${selectedAuthorId}, ${selectedQuestionBankId}, ${selectedType}, 'view')}"></div>
+    </div>
+
+    <div th:if="${question == null}" class="alert mt-3 ui-notice ui-notice-info" role="status">
+        <p>No question found.</p>
+        <a th:href="${backToQuestionsUrl != null ? backToQuestionsUrl : '/questions'}" class="btn btn-outline">↩️ Back to Questions</a>
+    </div>
+</main>
+
+
+
+</body>
+</html>

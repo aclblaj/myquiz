@@ -1,7 +1,10 @@
 package com.unitbv.myquiz.iam.exceptions;
 
-public class UserAlreadyExistsException extends RuntimeException {
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
+import com.unitbv.myquiz.iam.exception.ApiException;
+
+public class UserAlreadyExistsException extends ApiException {
     public UserAlreadyExistsException(String message) {
-        super(message);
+        super(ApiErrorCode.CONFLICT, message);
     }
 }

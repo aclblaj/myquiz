@@ -18,11 +18,16 @@
 	<description>MyQuiz application module with implementation</description>
 
     <properties>
-        <spring-boot.version>4.0.0</spring-boot.version>
-        <maven-compiler-plugin>3.12.1</maven-compiler-plugin>
     </properties>
 
 	<dependencies>
+		<!-- Lightweight shared error vocabulary and public message catalog -->
+		<dependency>
+			<groupId>com.unitbv.myquiz</groupId>
+			<artifactId>myquiz-error-contract</artifactId>
+			<version>0.0.1-SNAPSHOT</version>
+		</dependency>
+
 		<!-- Internal API dependency (must be built and installed locally if not in Maven Central) -->
 		<dependency>
 			<groupId>com.unitbv.myquiz</groupId>
@@ -34,11 +39,6 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
-			<version>${spring-boot.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-thymeleaf</artifactId>
 			<version>${spring-boot.version}</version>
 		</dependency>
 		<dependency>
@@ -111,24 +111,28 @@
 			<version>${spring-boot.version}</version>
 			<scope>test</scope>
 		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-junit-jupiter</artifactId>
+			<scope>test</scope>
+		</dependency>
 
-		<!-- PDF generation -->
+		<!-- Legacy export test helpers only; these are not runtime UI dependencies. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-thymeleaf</artifactId>
+			<scope>test</scope>
+		</dependency>
 		<dependency>
 			<groupId>org.xhtmlrenderer</groupId>
 			<artifactId>flying-saucer-pdf</artifactId>
 			<version>${flying-saucer.version}</version>
-		</dependency>
-
-		<!-- Apache Commons -->
-		<dependency>
-			<groupId>org.apache.commons</groupId>
-			<artifactId>commons-lang3</artifactId>
-			<version>${commons-lang3.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>commons-io</groupId>
-			<artifactId>commons-io</artifactId>
-			<version>${commons-io.version}</version>
+			<scope>test</scope>
 		</dependency>
 
         <dependency>
@@ -187,7 +191,7 @@
 				<artifactId>maven-compiler-plugin</artifactId>
 				<version>${maven-compiler-plugin}</version>
 				<configuration>
-					<release>21</release>
+					<release>${maven.compiler.release}</release>
 				<annotationProcessorPaths>
 					<!-- Lombok MUST run before MapStruct so @Data-generated methods are visible -->
 					<path>
@@ -205,4 +209,26 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<profile>
+			<id>postgres-it</id>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-failsafe-plugin</artifactId>
+						<executions>
+							<execution>
+								<goals>
+									<goal>integration-test</goal>
+									<goal>verify</goal>
+								</goals>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 </project>

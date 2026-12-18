@@ -1,11 +1,14 @@
 package com.unitbv.myquiz.app.specifications;
 
 import com.unitbv.myquiz.app.entities.Question;
+import com.unitbv.myquiz.app.entities.QuestionError;
+import com.unitbv.myquiz.app.util.MyUtil;
 import com.unitbv.myquiz.api.types.QuestionType;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.ArrayList;
@@ -73,6 +76,28 @@ public final class QuestionSpecification implements Specification<Question> {
 
     public static QuestionSpecification byFilters(String course, Long authorId, Long questionBankId, QuestionType questionType) {
         return new QuestionSpecification(course, authorId, questionBankId, questionType);
+    }
+
+    /** Filters to questions with duplicate-related errors and fetches those errors in one query. */
+    public static Specification<Question> withDuplicateErrors() {
+        return (root, query, cb) -> {
+            if (query.getResultType().equals(Question.class)) {
+                root.fetch("questionErrors", jakarta.persistence.criteria.JoinType.LEFT);
+                query.distinct(true);
+            }
+
+            Subquery<Long> duplicateErrorIds = query.subquery(Long.class);
+            Root<QuestionError> error = duplicateErrorIds.from(QuestionError.class);
+            duplicateErrorIds.select(error.get("question").get("id"));
+            duplicateErrorIds.where(
+                    cb.equal(error.get("question").get("id"), root.get("id")),
+                    cb.or(
+                            cb.like(error.get("description"), MyUtil.REFORMULATE_QUESTION_TITLE_ALREADY_EXISTS + "%"),
+                            cb.like(error.get("description"), MyUtil.REFORMULATE_QUESTION_ANSWER_ALREADY_EXISTS + "%")
+                    )
+            );
+            return cb.exists(duplicateErrorIds);
+        };
     }
 
     /**

@@ -12,7 +12,8 @@ import java.util.Set;
  * Roles are collections of permissions that can be assigned to users.
  */
 @Entity
-@Table(name = "roles")
+@Table(name = "roles", uniqueConstraints = @UniqueConstraint(
+    name = "roles_name_key", columnNames = "name"))
 @Data
 public class Role {
 
@@ -21,7 +22,7 @@ public class Role {
     @Column(name = "role_id")
     private Long id;
 
-    @Column(name = "name", nullable = false, unique = true, length = 50)
+    @Column(name = "name", nullable = false, length = 50)
     private String name;
 
     @Column(name = "description", length = 255)

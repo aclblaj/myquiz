@@ -1,11 +1,13 @@
 package com.unitbv.myquiz.thy.controller;
 
 import com.unitbv.myquiz.api.settings.ControllerSettings;
+import com.unitbv.myquiz.thy.exception.ApiErrorTranslator;
+import com.unitbv.myquiz.thy.service.AuthApiClient;
 import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -19,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.SessionAttributes;
 import org.springframework.web.bind.support.SessionStatus;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClientException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -35,14 +37,13 @@ public class ThyAuthController {
 
     private static final Logger logger = LoggerFactory.getLogger(ThyAuthController.class);
 
-    private final RestTemplate restTemplate;
-
-    @Value("${AUTH_API_URL}")
-    private String authApiUrl;
+    private final AuthApiClient authApiClient;
+    private final ApiErrorTranslator errorTranslator;
 
     @Autowired
-    public ThyAuthController(RestTemplate restTemplate) {
-        this.restTemplate = restTemplate;
+    public ThyAuthController(AuthApiClient authApiClient, ApiErrorTranslator errorTranslator) {
+        this.authApiClient = authApiClient;
+        this.errorTranslator = errorTranslator;
     }
 
     @GetMapping("/login")
@@ -53,8 +54,10 @@ public class ThyAuthController {
     }
 
     @PostMapping("/login")
-    public String login(@RequestParam String username, @RequestParam String password, Model model, HttpSession session) {
-        logger.info("Login attempt for username: {}", username);
+    public String login(@RequestParam(ControllerSettings.FIELD_USERNAME) String username, @RequestParam(ControllerSettings.FIELD_PASSWORD) String password, Model model,
+                        HttpServletRequest request, HttpSession session) {
+        logger.info("Login attempt");
+        model.addAttribute(ControllerSettings.ATTR_USERNAME, username);
         Map<String, String> req = new HashMap<>();
         req.put("identifier", username);
         req.put("password", password);
@@ -62,7 +65,7 @@ public class ThyAuthController {
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<Map<String, String>> entity = new HttpEntity<>(req, headers);
         try {
-            @SuppressWarnings("unchecked") ResponseEntity<Map<String, Object>> response = restTemplate.postForEntity(authApiUrl + "/login", entity, (Class<Map<String, Object>>) (Class<?>) Map.class);
+            @SuppressWarnings("unchecked") ResponseEntity<Map<String, Object>> response = authApiClient.post("/login", entity, (Class<Map<String, Object>>) (Class<?>) Map.class);
             Map<String, Object> body = response.getBody();
             boolean success = false;
             String jwtToken = null;
@@ -71,9 +74,11 @@ public class ThyAuthController {
                 jwtToken = token;
             }
             if (response.getStatusCode() == HttpStatus.OK && success) {
+                // Rotate the session identifier before attaching authenticated state.
+                request.changeSessionId();
                 model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, username);
                 session.setAttribute(ControllerSettings.ATTR_JWT_TOKEN, jwtToken);
-                logger.debug("Login success: loggedInUser set to {} in model, jwtToken set to {} in session", username, jwtToken);
+                logger.debug("Login succeeded and authenticated state was stored in the session");
                 return ControllerSettings.REDIRECT_HOME;
             } else if (response.getStatusCode() == HttpStatus.FORBIDDEN) {
                 logger.warn("Login failed: user account is not activated");
@@ -84,19 +89,28 @@ public class ThyAuthController {
             } else if (response.getStatusCode() == HttpStatus.NOT_FOUND || response.getStatusCode() == HttpStatus.UNAUTHORIZED) {
                 logger.warn("Login failed: invalid credentials or user not found");
                 model.addAttribute(ControllerSettings.ATTR_LOGIN_ERROR, true);
+                model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, "Invalid username or password.");
                 model.addAttribute(ControllerSettings.ATTR_USERNAME, username);
                 return ControllerSettings.VIEW_LOGIN;
             } else {
                 logger.warn("Login failed: JWT token not received from backend");
                 model.addAttribute(ControllerSettings.ATTR_LOGIN_ERROR, true);
-                model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, "Login failed: No token received. Please try again or contact support.");
+                model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, "Login failed. Please try again or contact support.");
                 model.addAttribute(ControllerSettings.ATTR_USERNAME, username);
                 return ControllerSettings.VIEW_LOGIN;
             }
-        } catch (Exception e) {
-            logger.error("Login error: {}", e.getMessage(), e);
+        } catch (RestClientException e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, "Login failed. Please try again.");
+            logger.error("Login failed with API code={} traceId={}", error.code(), error.traceId(), e);
             model.addAttribute(ControllerSettings.ATTR_LOGIN_ERROR, true);
-            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, "Login error: " + e.getMessage());
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, loginMessage(error));
+            model.addAttribute(ControllerSettings.ATTR_USERNAME, username);
+            return ControllerSettings.VIEW_LOGIN;
+        } catch (RuntimeException e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, "Login failed. Please try again.");
+            logger.error("Unexpected login failure with API code={}", error.code(), e);
+            model.addAttribute(ControllerSettings.ATTR_LOGIN_ERROR, true);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
             model.addAttribute(ControllerSettings.ATTR_USERNAME, username);
             return ControllerSettings.VIEW_LOGIN;
         }
@@ -113,8 +127,10 @@ public class ThyAuthController {
     }
 
     @PostMapping("/register")
-    public String register(@RequestParam String username, @RequestParam String email, @RequestParam String password, Model model, HttpSession session) {
-        logger.info("Register attempt for username: {}, email: {}", username, email);
+    public String register(@RequestParam(ControllerSettings.FIELD_USERNAME) String username, @RequestParam(ControllerSettings.ATTR_EMAIL) String email, @RequestParam(ControllerSettings.FIELD_PASSWORD) String password, Model model, HttpSession session) {
+        logger.info("Registration attempt");
+        model.addAttribute(ControllerSettings.ATTR_USERNAME, username);
+        model.addAttribute(ControllerSettings.ATTR_EMAIL, email);
         Map<String, String> req = new HashMap<>();
         req.put(ControllerSettings.ATTR_USERNAME, username);
         req.put("email", email);
@@ -123,8 +139,8 @@ public class ThyAuthController {
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<Map<String, String>> entity = new HttpEntity<>(req, headers);
         try {
-            @SuppressWarnings("unchecked") ResponseEntity<Map<String, Object>> response = restTemplate.postForEntity(
-                    authApiUrl + "/register", entity, (Class<Map<String, Object>>) (Class<?>) Map.class);
+            @SuppressWarnings("unchecked") ResponseEntity<Map<String, Object>> response = authApiClient.post(
+                    "/register", entity, (Class<Map<String, Object>>) (Class<?>) Map.class);
             Map<String, Object> body = response.getBody();
 
             if (response.getStatusCode() == HttpStatus.CREATED && body != null) {
@@ -135,22 +151,40 @@ public class ThyAuthController {
                 model.addAttribute(ControllerSettings.ATTR_REGISTRATION_MESSAGE, message);
                 return ControllerSettings.VIEW_REGISTER;
             } else {
-                String errorMsg = body != null && body.get("message") != null ? body.get("message").toString() : ControllerSettings.DEFAULT_REGISTRATION_ERROR;
+                String errorMsg = errorTranslator.fromStatus(response.getStatusCode(),
+                        ControllerSettings.DEFAULT_REGISTRATION_ERROR).message();
                 model.addAttribute(ControllerSettings.ATTR_REGISTER_ERROR, true);
                 model.addAttribute(ControllerSettings.ATTR_REGISTER_ERROR_MSG, errorMsg);
                 return ControllerSettings.VIEW_REGISTER;
             }
-        } catch (Exception e) {
+        } catch (RestClientException e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.DEFAULT_REGISTRATION_ERROR);
+            logger.error("Registration failed with API code={} traceId={}", error.code(), error.traceId(), e);
             model.addAttribute(ControllerSettings.ATTR_REGISTER_ERROR, true);
-            model.addAttribute(ControllerSettings.ATTR_REGISTER_ERROR_MSG, ControllerSettings.DEFAULT_INTERNAL_ERROR);
+            model.addAttribute(ControllerSettings.ATTR_REGISTER_ERROR_MSG, error.message());
+            return ControllerSettings.VIEW_REGISTER;
+        } catch (RuntimeException e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, ControllerSettings.DEFAULT_INTERNAL_ERROR);
+            logger.error("Unexpected registration failure with API code={}", error.code(), e);
+            model.addAttribute(ControllerSettings.ATTR_REGISTER_ERROR, true);
+            model.addAttribute(ControllerSettings.ATTR_REGISTER_ERROR_MSG, error.message());
             return ControllerSettings.VIEW_REGISTER;
         }
     }
 
-    @GetMapping("/logout")
-    public String logout(SessionStatus status) {
+    private String loginMessage(ApiErrorTranslator.UiError error) {
+        return switch (error.code()) {
+            case ACCESS_DENIED -> "Your account is pending activation by an administrator. Please contact support.";
+            case AUTHENTICATION_REQUIRED, RESOURCE_NOT_FOUND -> "Invalid username or password.";
+            default -> error.message();
+        };
+    }
+
+    @PostMapping("/logout")
+    public String logout(SessionStatus status, HttpSession session) {
         logger.info("User logged out");
         status.setComplete();
+        session.invalidate();
         return ControllerSettings.REDIRECT_HOME;
     }
 }

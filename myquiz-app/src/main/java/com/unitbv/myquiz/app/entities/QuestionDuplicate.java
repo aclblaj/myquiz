@@ -54,7 +54,7 @@ public class QuestionDuplicate {
     @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;
 
-    @Column(name = "status", length = 20)
+    @Column(name = "status", length = 20, nullable = false)
     private String status = ControllerSettings.DUPLICATE_STATUS_OPEN;
 
     @PrePersist

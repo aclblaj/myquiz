@@ -5,6 +5,8 @@ import com.unitbv.myquiz.api.dto.ArchiveFolderUploadResultDto;
 import com.unitbv.myquiz.api.settings.ControllerSettings;
 import com.unitbv.myquiz.api.types.StudyYear;
 import com.unitbv.myquiz.api.types.TemplateType;
+import com.unitbv.myquiz.thy.exception.ApiErrorTranslator;
+import com.unitbv.myquiz.thy.service.BusinessApiClient;
 import com.unitbv.myquiz.thy.service.SessionService;
 import com.unitbv.myquiz.thy.util.MultipartFileResource;
 import org.slf4j.Logger;
@@ -23,8 +25,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -42,14 +42,17 @@ import java.util.List;
 public class ThyUploadController {
     private static final Logger log = LoggerFactory.getLogger(ThyUploadController.class);
     private final SessionService sessionService;
-    private final RestTemplate restTemplate;
+    private final BusinessApiClient businessApiClient;
+    private final ApiErrorTranslator errorTranslator;
     @Value("${MYQUIZ_API_BASE_URL}")
     private String apiBaseUrl;
 
     @Autowired
-    public ThyUploadController(SessionService sessionService, RestTemplate restTemplate) {
+    public ThyUploadController(SessionService sessionService, BusinessApiClient businessApiClient,
+                               ApiErrorTranslator errorTranslator) {
         this.sessionService = sessionService;
-        this.restTemplate = restTemplate;
+        this.businessApiClient = businessApiClient;
+        this.errorTranslator = errorTranslator;
     }
 
     @GetMapping("/excel-form")
@@ -95,12 +98,19 @@ public class ThyUploadController {
         String coursesUrl = apiBaseUrl + ControllerSettings.API_COURSES;
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
 
-        ResponseEntity<List<Object>> coursesResponse = restTemplate.exchange(
-                coursesUrl, HttpMethod.GET, entity, new ParameterizedTypeReference<>() {
-                }
-        );
-        List<Object> courses = coursesResponse.getBody();
-        model.addAttribute(ControllerSettings.ATTR_COURSES, courses != null ? courses : List.of());
+        try {
+            ResponseEntity<List<Object>> coursesResponse = businessApiClient.exchange(
+                    coursesUrl, HttpMethod.GET, entity, new ParameterizedTypeReference<>() {
+                    }
+            );
+            List<Object> courses = coursesResponse.getBody();
+            model.addAttribute(ControllerSettings.ATTR_COURSES, courses != null ? courses : List.of());
+        } catch (Exception ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_UNEXPECTED_ERROR_RETRY_LATER);
+            log.atError().setCause(ex).addArgument(error.code()).log("Failed to load upload form courses; code={}");
+            model.addAttribute(ControllerSettings.ATTR_COURSES, List.of());
+            model.addAttribute(ControllerSettings.ATTR_MESSAGE, error.message());
+        }
         model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, sessionService.getLoggedInUser());
 
         List<String> templates = List.of(TemplateType.getAllTypesAsStringArray());
@@ -110,8 +120,8 @@ public class ThyUploadController {
     }
 
     @PostMapping("/excel-file")
-    public String handleExcelUpload(@RequestParam("file") MultipartFile file, @RequestParam("username") String username, @RequestParam("courseId") String courseId, @RequestParam("name") String name,
-                                    @RequestParam("template") String template, Model model) {
+    public String handleExcelUpload(@RequestParam(ControllerSettings.FIELD_FILE) MultipartFile file, @RequestParam(ControllerSettings.FIELD_USERNAME) String username, @RequestParam(ControllerSettings.ATTR_COURSE_ID) String courseId, @RequestParam(ControllerSettings.FIELD_NAME) String name,
+                                    @RequestParam(ControllerSettings.FIELD_TEMPLATE) String template, Model model) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
@@ -128,22 +138,16 @@ public class ThyUploadController {
             // Create multipart request with authorization
             HttpEntity<MultiValueMap<String, Object>> requestEntity = sessionService.createMultipartRequest(body);
 
-            ResponseEntity<String> response = restTemplate.postForEntity(uploadUrl, requestEntity, String.class);
+            ResponseEntity<String> response = businessApiClient.postForEntity(uploadUrl, requestEntity, String.class);
             model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_EXCEL_SUCCESS_PREFIX + response.getBody());
-        } catch (HttpClientErrorException.Forbidden ex) {
-            log.atError().log("403 Forbidden on excel upload");
-            sessionService.invalidateCurrentSession();
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN);
-            return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(e.getMessage()).log("Excel file upload failed: {}");
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_EXCEL_FAILED_PREFIX + e.getMessage());
+            return handleUploadFailure(model, e, ControllerSettings.VIEW_SUCCESS);
         }
         return ControllerSettings.VIEW_SUCCESS;
     }
 
     @PostMapping("/archive-file")
-    public String handleArchiveUpload(@RequestParam("archive") MultipartFile archive, @RequestParam(ControllerSettings.ATTR_COURSE_ID) String courseId, @RequestParam("questionBank") String questionBank,
+    public String handleArchiveUpload(@RequestParam(ControllerSettings.FIELD_ARCHIVE) MultipartFile archive, @RequestParam(ControllerSettings.ATTR_COURSE_ID) String courseId, @RequestParam(ControllerSettings.FIELD_QUESTION_BANK) String questionBank,
                                       @RequestParam(ControllerSettings.ATTR_STUDY_YEAR) StudyYear studyYear, Model model) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) {
@@ -161,28 +165,13 @@ public class ThyUploadController {
             log.atInfo().addArgument(uploadUrl).log("Upload URL: {}");
 
             HttpEntity<MultiValueMap<String, Object>> requestEntity = sessionService.createMultipartRequest(buildArchiveUploadBody(archive, courseId, questionBank, studyYear));
-            ResponseEntity<String> response = restTemplate.postForEntity(uploadUrl, requestEntity, String.class);
+            ResponseEntity<String> response = businessApiClient.postForEntity(uploadUrl, requestEntity, String.class);
 
             model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_ARCHIVE_SUCCESS_PREFIX + response.getBody());
             return ControllerSettings.VIEW_SUCCESS;
 
-        } catch (HttpClientErrorException.Forbidden e) {
-            log.atError().log("403 Forbidden on archive upload");
-            sessionService.invalidateCurrentSession();
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN);
-            return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
-        } catch (HttpClientErrorException e) {
-            log.atError().setCause(e).addArgument(e.getStatusCode()).addArgument(e.getMessage()).log("HTTP error on archive upload: {} - {}");
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_ARCHIVE_FAILED_PREFIX + e.getStatusCode() + " - " + e.getMessage());
-            return ControllerSettings.VIEW_SUCCESS;
-        } catch (IOException e) {
-            log.atError().setCause(e).addArgument(e.getMessage()).log("IOException on archive upload: {}");
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_ARCHIVE_IO_FAILED_PREFIX + e.getMessage());
-            return ControllerSettings.VIEW_SUCCESS;
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(e.getMessage()).log("Unexpected error on archive upload: {}");
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_ARCHIVE_UNEXPECTED_FAILED_PREFIX + e.getMessage());
-            return ControllerSettings.VIEW_SUCCESS;
+            return handleUploadFailure(model, e, ControllerSettings.VIEW_SUCCESS);
         }
     }
 
@@ -212,13 +201,13 @@ public class ThyUploadController {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add(ControllerSettings.FIELD_ARCHIVE, new MultipartFileResource(archive));
         body.add(ControllerSettings.ATTR_COURSE_ID, Long.valueOf(courseId));
-        body.add(ControllerSettings.ATTR_QUESTION_BANK_NAME, questionBank);
+        body.add(ControllerSettings.FIELD_QUESTION_BANK, questionBank);
         body.add(ControllerSettings.ATTR_STUDY_YEAR, studyYear.name());
         return body;
     }
 
     @PostMapping("/archive-folder")
-    public String handleArchiveFolderUpload(@RequestParam("archives") MultipartFile[] archives, @RequestParam(ControllerSettings.ATTR_STUDY_YEAR) StudyYear studyYear, Model model) {
+    public String handleArchiveFolderUpload(@RequestParam(ControllerSettings.FIELD_ARCHIVES) MultipartFile[] archives, @RequestParam(ControllerSettings.ATTR_STUDY_YEAR) StudyYear studyYear, Model model) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) {
             return redirect;
@@ -252,7 +241,7 @@ public class ThyUploadController {
             body.add(ControllerSettings.ATTR_STUDY_YEAR, studyYear.name());
 
             HttpEntity<MultiValueMap<String, Object>> requestEntity = sessionService.createMultipartRequest(body);
-            ResponseEntity<ArchiveFolderUploadResultDto> response = restTemplate.exchange(uploadUrl, HttpMethod.POST, requestEntity, ArchiveFolderUploadResultDto.class);
+            ResponseEntity<ArchiveFolderUploadResultDto> response = businessApiClient.exchange(uploadUrl, HttpMethod.POST, requestEntity, ArchiveFolderUploadResultDto.class);
 
             ArchiveFolderUploadResultDto result = response.getBody();
             if (result == null) {
@@ -263,29 +252,14 @@ public class ThyUploadController {
             model.addAttribute(ControllerSettings.ATTR_MESSAGE, buildFolderStatusMessage(result));
             return ControllerSettings.VIEW_UPLOAD_ARCHIVE_FOLDER;
 
-        } catch (HttpClientErrorException.Forbidden e) {
-            log.atError().log("403 Forbidden on archive folder upload");
-            sessionService.invalidateCurrentSession();
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN);
-            return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
-        } catch (HttpClientErrorException e) {
-            log.atError().setCause(e).addArgument(e.getStatusCode()).addArgument(e.getMessage()).log("HTTP error on archive folder upload: {} - {}");
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_ARCHIVE_FOLDER_FAILED_PREFIX + e.getStatusCode() + " - " + e.getMessage());
-            return ControllerSettings.VIEW_UPLOAD_ARCHIVE_FOLDER;
-        } catch (IOException e) {
-            log.atError().setCause(e).addArgument(e.getMessage()).log("IOException on archive folder upload: {}");
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_ARCHIVE_FOLDER_IO_FAILED_PREFIX + e.getMessage());
-            return ControllerSettings.VIEW_UPLOAD_ARCHIVE_FOLDER;
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(e.getMessage()).log("Archive folder upload failed: {}");
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_ARCHIVE_FOLDER_UNEXPECTED_FAILED_PREFIX + e.getMessage());
-            return ControllerSettings.VIEW_UPLOAD_ARCHIVE_FOLDER;
+            return handleUploadFailure(model, e, ControllerSettings.VIEW_UPLOAD_ARCHIVE_FOLDER);
         }
     }
 
     @PostMapping("/xml-file")
-    public String handleXmlUpload(@RequestParam("xml") MultipartFile xml, @RequestParam(ControllerSettings.ATTR_COURSE_ID) String courseId,
-                                  @RequestParam("questionBank") String questionBank, @RequestParam(ControllerSettings.ATTR_STUDY_YEAR) StudyYear studyYear,
+    public String handleXmlUpload(@RequestParam(ControllerSettings.FIELD_XML) MultipartFile xml, @RequestParam(ControllerSettings.ATTR_COURSE_ID) String courseId,
+                                  @RequestParam(ControllerSettings.FIELD_QUESTION_BANK) String questionBank, @RequestParam(ControllerSettings.ATTR_STUDY_YEAR) StudyYear studyYear,
                                   Model model) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) {
@@ -321,27 +295,12 @@ public class ThyUploadController {
             body.add(ControllerSettings.ATTR_STUDY_YEAR, studyYear.name());
 
             HttpEntity<MultiValueMap<String, Object>> requestEntity = sessionService.createMultipartRequest(body);
-            ResponseEntity<String> response = restTemplate.postForEntity(uploadUrl, requestEntity, String.class);
+            ResponseEntity<String> response = businessApiClient.postForEntity(uploadUrl, requestEntity, String.class);
 
             model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_XML_SUCCESS_PREFIX + response.getBody());
             return ControllerSettings.VIEW_SUCCESS;
-        } catch (HttpClientErrorException.Forbidden e) {
-            log.atError().log("403 Forbidden on XML upload");
-            sessionService.invalidateCurrentSession();
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN);
-            return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
-        } catch (HttpClientErrorException e) {
-            log.atError().setCause(e).addArgument(e.getStatusCode()).addArgument(e.getMessage()).log("HTTP error on XML upload: {} - {}");
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_XML_FAILED_PREFIX + e.getStatusCode() + " - " + e.getMessage());
-            return ControllerSettings.VIEW_UPLOAD_XML;
-        } catch (IOException e) {
-            log.atError().setCause(e).addArgument(e.getMessage()).log("IOException on XML upload: {}");
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_XML_IO_FAILED_PREFIX + e.getMessage());
-            return ControllerSettings.VIEW_UPLOAD_XML;
         } catch (Exception e) {
-            log.atError().setCause(e).addArgument(e.getMessage()).log("Unexpected error on XML upload: {}");
-            model.addAttribute(ControllerSettings.ATTR_MESSAGE, ControllerSettings.MSG_UPLOAD_XML_UNEXPECTED_FAILED_PREFIX + e.getMessage());
-            return ControllerSettings.VIEW_UPLOAD_XML;
+            return handleUploadFailure(model, e, ControllerSettings.VIEW_UPLOAD_XML);
         }
     }
 
@@ -366,5 +325,18 @@ public class ThyUploadController {
                 .append(ControllerSettings.MSG_UPLOAD_FOLDER_READY_FAILED).append(result.getFailedArchives())
                 .append(ControllerSettings.MSG_UPLOAD_FOLDER_READY_SUFFIX);
         return message.toString();
+    }
+
+    private String handleUploadFailure(Model model, Throwable failure, String viewName) {
+        ApiErrorTranslator.UiError error = errorTranslator.translate(
+                failure,
+                ControllerSettings.MSG_UNEXPECTED_ERROR_RETRY_LATER);
+        log.atError().setCause(failure).addArgument(error.code()).log("Upload request failed; code={}");
+        model.addAttribute(ControllerSettings.ATTR_MESSAGE, error.message());
+        if (error.code() == com.unitbv.myquiz.error.contract.ApiErrorCode.AUTHENTICATION_REQUIRED) {
+            sessionService.invalidateCurrentSession();
+            return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+        }
+        return viewName;
     }
 }

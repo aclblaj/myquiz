@@ -1,6 +1,11 @@
 package com.unitbv.myquiz.app.config;
 
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
@@ -9,11 +14,13 @@ import io.swagger.v3.oas.models.tags.Tag;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.Components;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.beans.factory.annotation.Value;
 
 import java.util.List;
+import java.util.Arrays;
+import java.util.Locale;
 
 /**
  * Centralized OpenAPI Configuration for MyQuiz Application
@@ -25,17 +32,12 @@ import java.util.List;
  * - Security documentation
  * - API versioning support
  *
- * Access the API documentation at: http://localhost:8080/swagger-ui.html
- * OpenAPI JSON spec at: http://localhost:8080/v3/api-docs
+ * Local run (default application port): http://localhost:8080/swagger-ui.html
+ * Docker Compose dev profile (default host port): http://localhost:8082/swagger-ui.html
+ * The OpenAPI JSON is available at /v3/api-docs on the same host and port.
  */
 @Configuration
 public class OpenApiConfig {
-
-    @Value("${server.port:8080}")
-    private String serverPort;
-
-    @Value("${server.host:localhost}")
-    private String serverHost;
 
     /**
      * Main OpenAPI configuration bean
@@ -49,6 +51,27 @@ public class OpenApiConfig {
                 .tags(createTags())
                 .components(createComponents())
                 .addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
+    }
+
+    /**
+     * Adds the shared request-level error responses after Springdoc has discovered operations.
+     * Health/status payloads remain legacy contracts and are intentionally excluded.
+     */
+    @Bean
+    public OpenApiCustomizer errorResponsesOpenApiCustomizer() {
+        return openAPI -> {
+            if (openAPI.getPaths() == null) {
+                return;
+            }
+            openAPI.getPaths().forEach((path, pathItem) -> {
+                if (isSpecialPayloadPath(path) || pathItem == null) {
+                    return;
+                }
+                for (Operation operation : pathItem.readOperations()) {
+                    addErrorResponses(operation);
+                }
+            });
+        };
     }
 
     /**
@@ -78,8 +101,9 @@ public class OpenApiConfig {
                     - Author tracking and statistics
                     
                     ## Authentication
-                    Currently, the API operates without authentication for development purposes.
-                    Production deployments should implement proper security measures.
+                    Endpoints may use JWT Bearer authentication. The effective route policy is
+                    controlled by the active Spring Security profile and must be verified in the
+                    deployment configuration.
                     
                     ## Response Format
                     All API responses follow standard HTTP status codes:
@@ -119,14 +143,8 @@ public class OpenApiConfig {
     private List<Server> createServers() {
         return List.of(
                 new Server()
-                        .url("http://" + serverHost + ":" + serverPort)
-                        .description("Development Server"),
-                new Server()
-                        .url("http://localhost:8080")
-                        .description("Local Development"),
-                new Server()
-                        .url("https://myquiz.unitbv.com")
-                        .description("Production Server")
+                        .url("/")
+                        .description("Current application origin")
         );
     }
 
@@ -139,11 +157,11 @@ public class OpenApiConfig {
                         .name("Questions")
                         .description("Question management operations - Create, read, update, and delete quiz questions"),
                 new Tag()
-                        .name("AI Integration")
+                        .name("AI Assistant")
                         .description("Ollama AI integration for question generation and improvement"),
                 new Tag()
-                        .name("Quizzes")
-                        .description("QuestionBank management operations - Organize questions into cohesive quizzes"),
+                        .name("Question Banks")
+                        .description("Question bank management operations"),
                 new Tag()
                         .name("Authors")
                         .description("Author management and tracking operations"),
@@ -151,8 +169,20 @@ public class OpenApiConfig {
                         .name("Courses")
                         .description("Course management and organization operations"),
                 new Tag()
-                        .name("Health Check")
-                        .description("System health and status endpoints")
+                        .name("Errors")
+                        .description("Question error management"),
+                new Tag()
+                        .name("Duplicates")
+                        .description("Individual duplicate-link management"),
+                new Tag()
+                        .name("System")
+                        .description("System health and information operations"),
+                new Tag()
+                        .name("Data Management")
+                        .description("Data cleanup and management operations"),
+                new Tag()
+                        .name("Upload")
+                        .description("File upload operations for question banks and questions")
         );
     }
 
@@ -162,7 +192,15 @@ public class OpenApiConfig {
     private Components createComponents() {
         return new Components()
                 .addSecuritySchemes("bearerAuth", createSecurityScheme())
-                .addSchemas("ErrorResponse", createErrorResponseSchema())
+                .addSchemas("ApiError", createApiErrorSchema())
+                .addResponses("BadRequest", createErrorResponse("Validation failed"))
+                .addResponses("PayloadTooLarge", createErrorResponse("Uploaded payload exceeds configured limits"))
+                .addResponses("Unauthorized", createErrorResponse("Authentication required"))
+                .addResponses("Forbidden", createErrorResponse("Access denied"))
+                .addResponses("NotFound", createErrorResponse("Resource not found"))
+                .addResponses("Conflict", createErrorResponse("Conflict"))
+                .addResponses("InternalServerError", createErrorResponse("Internal server error"))
+                .addResponses("ServiceUnavailable", createErrorResponse("Dependency unavailable"))
                 .addSchemas("SuccessResponse", createSuccessResponseSchema());
     }
 
@@ -174,20 +212,67 @@ public class OpenApiConfig {
                 .type(SecurityScheme.Type.HTTP)
                 .scheme("bearer")
                 .bearerFormat("JWT")
-                .description("JWT Bearer token authentication (not currently implemented)");
+                .description("JWT Bearer token authentication; availability depends on the active security policy.");
     }
 
-    /**
-     * Creates error response schema for consistent error handling
-     */
-    private io.swagger.v3.oas.models.media.Schema<?> createErrorResponseSchema() {
-        return new io.swagger.v3.oas.models.media.Schema<>()
+    private Schema<?> createApiErrorSchema() {
+        Schema<Object> violationSchema = new Schema<>()
                 .type("object")
-                .addProperty("timestamp", new io.swagger.v3.oas.models.media.Schema<>().type("string").format("date-time"))
-                .addProperty("status", new io.swagger.v3.oas.models.media.Schema<>().type("integer"))
-                .addProperty("error", new io.swagger.v3.oas.models.media.Schema<>().type("string"))
-                .addProperty("message", new io.swagger.v3.oas.models.media.Schema<>().type("string"))
-                .addProperty("path", new io.swagger.v3.oas.models.media.Schema<>().type("string"));
+                .addProperty("field", new Schema<>().type("string"))
+                .addProperty("message", new Schema<>().type("string"));
+
+        return new Schema<>()
+                .type("object")
+                .addProperty("type", new Schema<>().type("string").format("uri"))
+                .addProperty("title", new Schema<>().type("string"))
+                .addProperty("status", new Schema<>().type("integer").format("int32"))
+                .addProperty("detail", new Schema<>().type("string"))
+                .addProperty("instance", new Schema<>().type("string").format("uri"))
+                .addProperty("code", new Schema<>().type("string")._enum(
+                        Arrays.stream(ApiErrorCode.values()).map(Enum::name).toList()))
+                .addProperty("traceId", new Schema<>().type("string"))
+                .addProperty("violations", new Schema<>().type("array").items(violationSchema));
+    }
+
+    private ApiResponse createErrorResponse(String description) {
+        return new ApiResponse()
+                .description(description)
+                .content(new io.swagger.v3.oas.models.media.Content()
+                        .addMediaType("application/problem+json",
+                                new io.swagger.v3.oas.models.media.MediaType()
+                                        .schema(new Schema<>().$ref("#/components/schemas/ApiError"))));
+    }
+
+    private void addErrorResponses(Operation operation) {
+        if (operation == null) {
+            return;
+        }
+        ApiResponses responses = operation.getResponses();
+        if (responses == null) {
+            responses = new ApiResponses();
+            operation.setResponses(responses);
+        }
+        addResponseIfAbsent(responses, "400", "#/components/responses/BadRequest");
+        addResponseIfAbsent(responses, "413", "#/components/responses/PayloadTooLarge");
+        addResponseIfAbsent(responses, "401", "#/components/responses/Unauthorized");
+        addResponseIfAbsent(responses, "403", "#/components/responses/Forbidden");
+        addResponseIfAbsent(responses, "404", "#/components/responses/NotFound");
+        addResponseIfAbsent(responses, "409", "#/components/responses/Conflict");
+        addResponseIfAbsent(responses, "500", "#/components/responses/InternalServerError");
+        addResponseIfAbsent(responses, "503", "#/components/responses/ServiceUnavailable");
+    }
+
+    private void addResponseIfAbsent(ApiResponses responses, String status, String reference) {
+        if (!responses.containsKey(status)) {
+            responses.addApiResponse(status, new ApiResponse().$ref(reference));
+        }
+    }
+
+    private boolean isSpecialPayloadPath(String path) {
+        String normalized = path == null ? "" : path.toLowerCase(Locale.ROOT);
+        return normalized.contains("/health")
+                || normalized.contains("/status")
+                || normalized.contains("/actuator");
     }
 
     /**

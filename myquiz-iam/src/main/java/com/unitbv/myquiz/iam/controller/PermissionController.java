@@ -38,7 +38,7 @@ public class PermissionController {
     public ResponseEntity<Permission> getPermissionById(@PathVariable Long id) {
         return permissionService.getPermissionById(id)
             .map(ResponseEntity::ok)
-            .orElse(ResponseEntity.notFound().build());
+            .orElseThrow(() -> new com.unitbv.myquiz.iam.exception.ResourceNotFoundException("Permission not found"));
     }
 
     /**

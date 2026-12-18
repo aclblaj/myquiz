@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Question Banks for Course</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <header th:replace="~{fragments/ui :: page-header(${courseName != null ? 'Question Banks for Course: ' + courseName : 'Question Banks for Course'}, 'Question banks belonging to this course.')}"></header>
+
+    <div class="form-actions print-hide mb-3">
+        <a th:href="@{/courses}" class="btn btn-cancel">↩️ Back to Courses</a>
+        <a th:href="@{/question-banks}" class="btn btn-outline">📂 All Question Banks</a>
+    </div>
+
+    <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
+        <thead>
+            <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Name</th>
+                <th scope="col">Study Year</th>
+                <th scope="col" class="action-cell">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr th:if="${questionBanks != null}" th:each="questionBank : ${questionBanks}" class="data-row">
+                <td th:text="${questionBank.id}"></td>
+                <td>
+                    <a th:href="@{/question-banks/{id}/extended(id=${questionBank.id})}" th:text="${questionBank.name != null ? questionBank.name : '-'}">Question Bank Name</a>
+                </td>
+                <td th:text="${questionBank.studyYear != null ? questionBank.studyYear.value : '-'}"></td>
+                <td class="action-cell">
+                    <a th:href="@{/question-banks/{id}/extended(id=${questionBank.id})}" class="btn btn-info btn-small">👁️ View</a>
+                    <a th:href="@{/questions(questionBankId=${questionBank.id})}" class="btn btn-questions btn-small">📚 Questions</a>
+                </td>
+            </tr>
+            <tr th:if="${questionBanks == null or #lists.isEmpty(questionBanks)}" class="empty-row">
+                <td colspan="4" class="list-empty-message">No question banks found for this course.</td>
+            </tr>
+        </tbody>
+    </table></div>
+</main>
+</body>
+</html>

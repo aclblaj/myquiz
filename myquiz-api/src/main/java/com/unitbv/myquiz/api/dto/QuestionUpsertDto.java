@@ -46,6 +46,7 @@ public class QuestionUpsertDto {
     private Long questionBankId;
 
     @Size(max = 1000, message = "Response 1 cannot exceed 1000 characters")
+    @Schema(description = "Question answer; for true/false questions choose True or False and the scoring weights are derived")
     private String response1;
     @Size(max = 1000, message = "Response 2 cannot exceed 1000 characters")
     private String response2;
@@ -66,13 +67,15 @@ public class QuestionUpsertDto {
     @DecimalMin(value = "-100.0", message = "Response weight cannot be below -100")
     @DecimalMax(value = "100.0", message = "Response weight cannot exceed 100")
     private Double weightResponse4;
+
+    @Schema(hidden = true, deprecated = true, description = "Legacy input retained for compatibility; true/false weights are derived from response1")
     @DecimalMin(value = "-100.0", message = "True weight cannot be below -100")
     @DecimalMax(value = "100.0", message = "True weight cannot exceed 100")
     private Double weightTrue;
+    @Schema(hidden = true, deprecated = true, description = "Legacy input retained for compatibility; true/false weights are derived from response1")
     @DecimalMin(value = "-100.0", message = "False weight cannot be below -100")
     @DecimalMax(value = "100.0", message = "False weight cannot exceed 100")
     private Double weightFalse;
-
     @PositiveOrZero(message = "Row cannot be negative")
     private Integer row;
 

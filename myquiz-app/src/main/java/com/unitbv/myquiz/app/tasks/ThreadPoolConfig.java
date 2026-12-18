@@ -1,5 +1,7 @@
 package com.unitbv.myquiz.app.tasks;
 
+import com.unitbv.myquiz.app.services.duplicate.DuplicateDeletionTaskService;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -15,7 +17,7 @@ import java.util.concurrent.ThreadPoolExecutor;
  * Using CompletableFuture.supplyAsync() we can start a new thread for each method call.
  *
  * <p>Also provides {@code deleteExactDuplicatesTaskExecutor}, a small bounded pool used by
- * {@code com.unitbv.myquiz.app.services.DuplicateDeletionTaskService} so that multiple
+ * {@code com.unitbv.myquiz.app.services.duplicate.DuplicateDeletionTaskService} so that multiple
  * "delete exact duplicates" course requests triggered concurrently are queued and run with a
  * bounded number of worker threads instead of spawning one unmanaged {@link Thread} per request.
 */
@@ -62,7 +64,7 @@ public class ThreadPoolConfig {
         executor.setMaxPoolSize(properties.getDeleteExactDuplicates().getMaxPoolSize());
         executor.setQueueCapacity(properties.getDeleteExactDuplicates().getQueueCapacity());
         executor.setThreadNamePrefix("deleteExactDuplicatesTaskExecutor-");
-        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
         executor.setWaitForTasksToCompleteOnShutdown(properties.getDeleteExactDuplicates().isWaitForTasksToCompleteOnShutdown());
         executor.setAwaitTerminationSeconds(properties.getDeleteExactDuplicates().getAwaitTerminationSeconds());
         executor.initialize();

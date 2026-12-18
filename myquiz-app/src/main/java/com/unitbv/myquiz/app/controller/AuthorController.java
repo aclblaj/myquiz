@@ -5,18 +5,21 @@ import com.unitbv.myquiz.api.dto.AuthorDto;
 import com.unitbv.myquiz.api.dto.AuthorFilterRequestDto;
 import com.unitbv.myquiz.api.dto.AuthorFilterResponseDto;
 import com.unitbv.myquiz.api.dto.AuthorFormDataDto;
-import com.unitbv.myquiz.api.dto.AuthorInfo;
+import com.unitbv.myquiz.api.dto.AuthorSummaryDto;
 import com.unitbv.myquiz.api.dto.AuthorUpsertDto;
-import com.unitbv.myquiz.api.dto.CourseInfo;
-import com.unitbv.myquiz.api.dto.QuestionBankInfo;
+import com.unitbv.myquiz.api.dto.CourseOptionDto;
+import com.unitbv.myquiz.api.dto.QuestionBankOptionDto;
 import com.unitbv.myquiz.api.interfaces.AuthorApi;
 import com.unitbv.myquiz.api.util.PaginationParams;
 import com.unitbv.myquiz.api.util.PaginationSupport;
-import com.unitbv.myquiz.app.services.AuthorService;
-import com.unitbv.myquiz.app.services.CourseService;
-import com.unitbv.myquiz.app.services.FilterOptionsService;
-import com.unitbv.myquiz.app.services.QuestionBankAuthorService;
-import com.unitbv.myquiz.app.services.QuestionBankService;
+import com.unitbv.myquiz.app.services.author.AuthorService;
+import com.unitbv.myquiz.app.services.course.CourseService;
+import com.unitbv.myquiz.app.services.filter.FilterOptionsService;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankAuthorService;
+import com.unitbv.myquiz.app.services.questionbank.QuestionBankService;
+import com.unitbv.myquiz.app.exception.InvalidRequestException;
+import com.unitbv.myquiz.app.web.ResourceNotFoundException;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -55,30 +58,55 @@ public class AuthorController implements AuthorApi {
     @Override
     public ResponseEntity<AuthorDto> getAuthorById(Long id) {
         log.info("Getting author by id: {}", id);
+        if (id == null) {
+            throw new InvalidRequestException("Author id is required");
+        }
         AuthorDto dto = authorService.getAuthorById(id);
-        if (dto == null) return ResponseEntity.notFound().build();
+        if (dto == null) {
+            throw authorNotFound(id);
+        }
         return ResponseEntity.ok(dto);
     }
 
     @Override
     public ResponseEntity<AuthorDto> createAuthor(@Valid @RequestBody AuthorUpsertDto authorUpsertDto) {
+        if (authorUpsertDto == null) {
+            throw new InvalidRequestException("Author payload is required");
+        }
         log.info("Creating new author: {}", authorUpsertDto.getName());
         AuthorDto dto = authorService.saveAuthor(authorUpsertDto);
+        if (dto == null) {
+            throw new InvalidRequestException("Author data is invalid");
+        }
         return ResponseEntity.status(201).body(dto);
     }
 
     @Override
     public ResponseEntity<AuthorDto> updateAuthor(Long id, @Valid @RequestBody AuthorUpsertDto authorUpsertDto) {
         log.info("Updating author id: {}", id);
+        if (id == null) {
+            throw new InvalidRequestException("Author id is required");
+        }
+        if (authorUpsertDto == null) {
+            throw new InvalidRequestException("Author payload is required");
+        }
         AuthorDto dto = authorService.updateAuthor(id, authorUpsertDto);
+        if (dto == null) {
+            throw authorNotFound(id);
+        }
         return ResponseEntity.ok(dto);
     }
 
     @Override
     public ResponseEntity<Void> deleteAuthor(Long id) {
         log.info("Deleting author id: {}", id);
+        if (id == null) {
+            throw new InvalidRequestException("Author id is required");
+        }
         AuthorDto dto = authorService.getAuthorById(id);
-        if (dto == null) return ResponseEntity.notFound().build();
+        if (dto == null) {
+            throw authorNotFound(id);
+        }
         authorService.deleteAuthor(id);
         return ResponseEntity.noContent().build();
     }
@@ -90,7 +118,7 @@ public class AuthorController implements AuthorApi {
             filterInput = new AuthorFilterRequestDto();
         }
         AuthorFilterResponseDto authorFilterDto = new AuthorFilterResponseDto();
-        List<CourseInfo> courses = courseService.getAllCourses().stream().map(CourseInfo::from).toList();
+        List<CourseOptionDto> courses = courseService.getAllCourses().stream().map(CourseOptionDto::from).toList();
         log.info("Available courses: {}", courses);
 
         Long selectedCourseId = filterInput.getCourseId();
@@ -102,7 +130,7 @@ public class AuthorController implements AuthorApi {
             String selectedCourseName = selectedCourse;
             selectedCourseId = courses.stream()
                     .filter(c -> c.getName() != null && c.getName().equalsIgnoreCase(selectedCourseName))
-                    .map(CourseInfo::getId)
+                    .map(CourseOptionDto::getId)
                     .findFirst()
                     .orElse(null);
         }
@@ -120,10 +148,10 @@ public class AuthorController implements AuthorApi {
 
         log.info("Prepared {} author DTOs for response", authorDtos.size());
 
-        List<AuthorInfo> authorList = filterOptionsService.resolveAuthorOptions(questionBankId, selectedCourse);
+        List<AuthorSummaryDto> authorList = filterOptionsService.resolveAuthorOptions(questionBankId, selectedCourse);
 
         // Get question banks list for the selected course
-        List<QuestionBankInfo> questionBanks = new ArrayList<>();
+        List<QuestionBankOptionDto> questionBanks = new ArrayList<>();
         if (selectedCourse != null && !selectedCourse.isEmpty()) {
             questionBanks = questionBankService.getQuestionBankInfoByCourse(selectedCourse);
         }
@@ -145,8 +173,13 @@ public class AuthorController implements AuthorApi {
     @Override
     public ResponseEntity<AuthorFormDataDto> getQuestionsForAuthorName(String authorName) {
         log.info("AuthorController.getQuestions - authorName={}", authorName);
+        if (authorName == null || authorName.isBlank()) {
+            throw new InvalidRequestException("Author name is required");
+        }
         AuthorDto author = authorService.getAuthorByName(authorName);
-        if (author == null) return ResponseEntity.notFound().build();
+        if (author == null) {
+            throw authorNotFound(authorName);
+        }
         AuthorFormDataDto authorDataDto = authorService.prepareAuthorData(author.getName());
         return ResponseEntity.ok(authorDataDto);
     }
@@ -154,10 +187,13 @@ public class AuthorController implements AuthorApi {
     @Override
     public ResponseEntity<AuthorFormDataDto> getQuestionsForAuthorId(Long authorId) {
         log.info("AuthorController.getQuestions - authorId={}", authorId);
+        if (authorId == null) {
+            throw new InvalidRequestException("Author id is required");
+        }
         AuthorDto authorDto = authorService.getAuthorById(authorId);
         log.info("AuthorController.getQuestions - author={}", authorDto);
         if (authorDto == null) {
-            return ResponseEntity.notFound().build();
+            throw authorNotFound(authorId);
         }
         AuthorFormDataDto authorDataDto = authorService.prepareAuthorData(authorDto.getName());
         return ResponseEntity.ok(authorDataDto);
@@ -166,18 +202,33 @@ public class AuthorController implements AuthorApi {
     @Override
     public ResponseEntity<AuthorDto> getAuthorByName(String name) {
         log.info("Getting author by name: {}", name);
+        if (name == null || name.isBlank()) {
+            throw new InvalidRequestException("Author name is required");
+        }
         AuthorDto dto = authorService.getAuthorByName(name);
-        return dto != null ? ResponseEntity.ok(dto) : ResponseEntity.notFound().build();
+        if (dto == null) {
+            throw authorNotFound(name);
+        }
+        return ResponseEntity.ok(dto);
     }
 
     @Override
     public ResponseEntity<AuthorDetailsDto> getAuthorDetails(Long id) {
         log.info("Getting author details for id: {}", id);
+        if (id == null) {
+            throw new InvalidRequestException("Author id is required");
+        }
         AuthorDetailsDto details = authorService.getAuthorDetails(id);
         if (details == null || details.getAuthor() == null) {
-            return ResponseEntity.notFound().build();
+            throw authorNotFound(id);
         }
         return ResponseEntity.ok(details);
+    }
+
+    private ResourceNotFoundException authorNotFound(Object identifier) {
+        return new ResourceNotFoundException(
+                ApiErrorCode.AUTHOR_NOT_FOUND,
+                "Author not found: " + identifier);
     }
 
 }

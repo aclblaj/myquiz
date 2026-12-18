@@ -63,3 +63,7 @@ coverage/
 *~
 *.swp
 *.swo
+# Exclude local secrets from Docker build contexts
+.env
+.env.*
+!.env.example

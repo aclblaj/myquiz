@@ -1,11 +1,12 @@
 package com.unitbv.myquiz.thy.controller;
 
 import com.unitbv.myquiz.api.settings.ControllerSettings;
+import com.unitbv.myquiz.thy.exception.ApiErrorTranslator;
+import com.unitbv.myquiz.thy.service.AdminApiClient;
 import com.unitbv.myquiz.thy.service.SessionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
@@ -15,7 +16,6 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.SessionAttributes;
-import org.springframework.web.client.RestTemplate;
 
 import java.util.List;
 import java.util.Map;
@@ -30,23 +30,16 @@ public class ThyPermissionManagementController {
 
     private static final Logger logger = LoggerFactory.getLogger(ThyPermissionManagementController.class);
 
-    private final RestTemplate restTemplate;
+    private final AdminApiClient adminApiClient;
     private final SessionService sessionService;
-
-    @Value("${AUTH_API_URL}")
-    private String authApiUrl;
+    private final ApiErrorTranslator errorTranslator;
 
     @Autowired
-    public ThyPermissionManagementController(RestTemplate restTemplate, SessionService sessionService) {
-        this.restTemplate = restTemplate;
+    public ThyPermissionManagementController(AdminApiClient adminApiClient, SessionService sessionService,
+                                             ApiErrorTranslator errorTranslator) {
+        this.adminApiClient = adminApiClient;
         this.sessionService = sessionService;
-    }
-
-    /**
-     * Get admin API base URL by replacing /api/auth with /api/admin
-     */
-    private String getAdminApiUrl() {
-        return authApiUrl.replace("/api/auth", "/api/admin");
+        this.errorTranslator = errorTranslator;
     }
 
     /**
@@ -65,8 +58,8 @@ public class ThyPermissionManagementController {
         logger.info("Fetching permission list");
         try {
             HttpEntity<Void> request = sessionService.createAuthorizedRequest();
-            ResponseEntity<List<Map<String, Object>>> response = restTemplate.exchange(
-                    getAdminApiUrl() + "/permissions", HttpMethod.GET, request,
+            ResponseEntity<List<Map<String, Object>>> response = adminApiClient.exchange(
+                    "/permissions", HttpMethod.GET, request,
                     new ParameterizedTypeReference<List<Map<String, Object>>>() {
                     }
             );
@@ -74,8 +67,13 @@ public class ThyPermissionManagementController {
             model.addAttribute(ControllerSettings.ATTR_PERMISSIONS, response.getBody());
             return "admin/permission-list";
         } catch (Exception e) {
-            logger.error("Error fetching permissions: {}", e.getMessage());
-            model.addAttribute(ControllerSettings.ATTR_ERROR, "Failed to load permissions");
+            ApiErrorTranslator.UiError error = errorTranslator.translate(e, "Failed to load permissions");
+            logger.error("Permission management request failed; code={}", error.code(), e);
+            if (error.code() == com.unitbv.myquiz.error.contract.ApiErrorCode.AUTHENTICATION_REQUIRED) {
+                sessionService.invalidateCurrentSession();
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            model.addAttribute(ControllerSettings.ATTR_ERROR, error.message());
             return "admin/permission-list";
         }
     }

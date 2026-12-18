@@ -3,6 +3,7 @@ package com.unitbv.myquiz.thy.controller;
 import com.unitbv.myquiz.api.dto.OllamaRequestDto;
 import com.unitbv.myquiz.api.dto.OllamaResponseDto;
 import com.unitbv.myquiz.api.settings.ControllerSettings;
+import com.unitbv.myquiz.thy.exception.ApiErrorTranslator;
 import com.unitbv.myquiz.thy.service.SessionService;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -44,14 +45,16 @@ public class ThyPdfCheckController {
     private final SessionService sessionService;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
+    private final ApiErrorTranslator errorTranslator;
     @Value("${OLLAMA_API_URL:${ollama.api.url:http://localhost:11434}}")
     private String ollamaApiUrl;
     @Value("${OLLAMA_DEFAULT_MODEL:${ollama.default.model:llama3}}")
     private String defaultModel;
 
     @Autowired
-    public ThyPdfCheckController(SessionService sessionService) {
+    public ThyPdfCheckController(SessionService sessionService, ApiErrorTranslator errorTranslator) {
         this.sessionService = sessionService;
+        this.errorTranslator = errorTranslator;
         this.objectMapper = new ObjectMapper();
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(60)).build();
     }
@@ -103,14 +106,19 @@ public class ThyPdfCheckController {
                 log.atInfo().addArgument(modelNames.size()).log("Ollama is online with {} models");
                 return ResponseEntity.ok(status);
             } else {
+                ApiErrorTranslator.UiError error = errorTranslator.fromStatus(
+                        org.springframework.http.HttpStatusCode.valueOf(response.statusCode()),
+                        "The Ollama service is temporarily unavailable. Please try again later.");
                 status.put(ControllerSettings.RESPONSE_KEY_STATUS, "offline");
-                status.put(ControllerSettings.RESPONSE_KEY_MESSAGE, "Ollama returned status: " + response.statusCode());
+                status.put(ControllerSettings.RESPONSE_KEY_MESSAGE, error.message());
                 return ResponseEntity.status(503).body(status);
             }
         } catch (Exception e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(
+                    e, "The Ollama service is temporarily unavailable. Please try again later.");
             log.atError().setCause(e).log("Error checking Ollama status");
             status.put(ControllerSettings.RESPONSE_KEY_STATUS, "offline");
-            status.put(ControllerSettings.RESPONSE_KEY_MESSAGE, "Cannot connect to Ollama: " + e.getMessage());
+            status.put(ControllerSettings.RESPONSE_KEY_MESSAGE, error.message());
             return ResponseEntity.status(503).body(status);
         }
     }
@@ -120,8 +128,8 @@ public class ThyPdfCheckController {
      */
     @PostMapping("/ask")
     @ResponseBody
-    public ResponseEntity<Map<String, Object>> processPdfQuestion(@RequestParam("file") MultipartFile file, @RequestParam("question") String question,
-                                                                  @RequestParam(value = "model", required = false) String model) {
+    public ResponseEntity<Map<String, Object>> processPdfQuestion(@RequestParam(ControllerSettings.FIELD_FILE) MultipartFile file, @RequestParam(ControllerSettings.FIELD_QUESTION) String question,
+                                                                  @RequestParam(value = ControllerSettings.PARAM_MODEL, required = false) String model) {
 
         Map<String, Object> response = new HashMap<>();
 
@@ -158,9 +166,15 @@ public class ThyPdfCheckController {
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(
+                    e, ControllerSettings.DEFAULT_INTERNAL_ERROR);
             log.atError().setCause(e).log("Error processing PDF question");
-            response.put("error", "Failed to process request: " + e.getMessage());
-            return ResponseEntity.status(500).body(response);
+            response.put("error", error.message());
+            response.put("code", error.code().name());
+            if (error.traceId() != null) {
+                response.put("traceId", error.traceId());
+            }
+            return ResponseEntity.status(error.code().defaultStatus()).body(response);
         }
     }
 

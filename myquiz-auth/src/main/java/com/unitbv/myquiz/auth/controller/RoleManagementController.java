@@ -1,12 +1,15 @@
 package com.unitbv.myquiz.auth.controller;
 
 import com.unitbv.myquiz.auth.dto.AdminRoleDto;
+import com.unitbv.myquiz.auth.exception.DependencyUnavailableException;
+import com.unitbv.myquiz.auth.exception.RemoteErrorMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.OffsetDateTime;
@@ -26,7 +29,7 @@ public class RoleManagementController {
     private final String iamUrl;
 
     public RoleManagementController(RestTemplate restTemplate,
-                                   @Value("${MYQUIZ_IAM_URL}") String iamUrl) {
+                                   @Value("${myquiz.iam.url}") String iamUrl) {
         this.restTemplate = restTemplate;
         this.iamUrl = iamUrl;
     }
@@ -62,10 +65,10 @@ public class RoleManagementController {
                 }
                 return ResponseEntity.ok(roles);
             }
-            return ResponseEntity.ok(new ArrayList<>());
-        } catch (Exception e) {
+            throw new DependencyUnavailableException("IAM roles response was empty", null);
+        } catch (RestClientException e) {
             logger.error("Error fetching roles: {}", e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM roles lookup", e);
         }
     }
 
@@ -95,10 +98,10 @@ public class RoleManagementController {
 
                 return ResponseEntity.ok(dto);
             }
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
+            throw new DependencyUnavailableException("IAM role response was empty", null);
+        } catch (RestClientException e) {
             logger.error("Error fetching role {}: {}", id, e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM role lookup", e);
         }
     }
 
@@ -119,10 +122,10 @@ public class RoleManagementController {
             if (response.getStatusCode() == HttpStatus.CREATED || response.getStatusCode() == HttpStatus.OK) {
                 return ResponseEntity.status(HttpStatus.CREATED).body(dto);
             }
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
-        } catch (Exception e) {
+            throw new DependencyUnavailableException("IAM role creation returned an invalid response", null);
+        } catch (RestClientException e) {
             logger.error("Error creating role: {}", e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM role creation", e);
         }
     }
 
@@ -138,9 +141,9 @@ public class RoleManagementController {
 
             restTemplate.put(iamUrl + "/roles/" + id, request);
             return ResponseEntity.ok(dto);
-        } catch (Exception e) {
+        } catch (RestClientException e) {
             logger.error("Error updating role {}: {}", id, e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM role update", e);
         }
     }
 
@@ -152,9 +155,9 @@ public class RoleManagementController {
         try {
             restTemplate.delete(iamUrl + "/roles/" + id);
             return ResponseEntity.ok().build();
-        } catch (Exception e) {
+        } catch (RestClientException e) {
             logger.error("Error deleting role {}: {}", id, e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM role deletion", e);
         }
     }
 
@@ -166,9 +169,9 @@ public class RoleManagementController {
         try {
             restTemplate.postForEntity(iamUrl + "/roles/" + roleId + "/permissions/" + permissionId, null, Object.class);
             return ResponseEntity.ok().build();
-        } catch (Exception e) {
+        } catch (RestClientException e) {
             logger.error("Error assigning permission {} to role {}: {}", permissionId, roleId, e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM role permission assignment", e);
         }
     }
 
@@ -180,9 +183,9 @@ public class RoleManagementController {
         try {
             restTemplate.delete(iamUrl + "/roles/" + roleId + "/permissions/" + permissionId);
             return ResponseEntity.ok().build();
-        } catch (Exception e) {
+        } catch (RestClientException e) {
             logger.error("Error removing permission {} from role {}: {}", permissionId, roleId, e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw RemoteErrorMapper.map("IAM role permission removal", e);
         }
     }
 
@@ -202,17 +205,16 @@ public class RoleManagementController {
                 }
                 return permissionNames;
             }
-        } catch (Exception e) {
+            throw new DependencyUnavailableException("IAM role permissions response was empty", null);
+        } catch (RestClientException e) {
             logger.error("Error fetching permissions for role {}: {}", roleId, e.getMessage());
+            throw RemoteErrorMapper.map("IAM role permissions lookup", e);
         }
-        return new HashSet<>();
     }
 
     private Long getLongValue(Object value) {
-        if (value instanceof Integer) {
-            return ((Integer) value).longValue();
-        } else if (value instanceof Long) {
-            return (Long) value;
+        if (value instanceof Number number) {
+            return number.longValue();
         }
         return null;
     }

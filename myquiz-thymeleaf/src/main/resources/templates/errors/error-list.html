@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Question Errors List</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <div class="list-page-header">
+        <div><h1 class="list-page-title">⚠️ Question Errors</h1><p class="ui-description">Review validation issues and open the affected questions.</p></div>
+    </div>
+
+    <!-- Search Filter Section -->
+    <div class="searchfilter">
+        <form method="get" th:action="@{/errors/filter}" class="searchfilter-form">
+            <div class="list-filter-field">
+                <label for="courseFilter" class="searchfilter-label">Course</label>
+                <select id="courseFilter" name="courseId" class="searchfilter-select">
+                    <option value="">All Courses</option>
+                    <option th:each="c : ${courses}"
+                            th:value="${c.id}"
+                            th:text="${c.name}"
+                            th:selected="${c.id == selectedCourseId}"></option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="questionBankFilter" class="searchfilter-label">Question Bank</label>
+                <select id="questionBankFilter" name="questionBankId" class="searchfilter-select">
+                    <option value="">All Question Banks</option>
+                    <option th:each="questionBank : ${questionBanks}"
+                            th:value="${questionBank.id}"
+                            th:text="${questionBank.name}"
+                            th:selected="${questionBank.id == selectedQuestionBankIdErrors}"></option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="authorFilter" class="searchfilter-label">Author</label>
+                <select name="author" id="authorFilter" class="searchfilter-select">
+                    <option value="">All Authors</option>
+                    <option th:each="authorName : ${authorNames}"
+                            th:value="${authorName}"
+                            th:text="${authorName}"
+                            th:selected="${authorName == selectedAuthor}"></option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="pageSize" class="searchfilter-label">Page Size</label>
+                <select id="pageSize" name="pageSize" class="searchfilter-select">
+                    <th:block th:replace="~{fragments/pagination :: page-size-options(${pageSize})}"></th:block>
+                </select>
+            </div>
+            <input type="hidden" name="page" value="1">
+            <button type="submit" class="btn-filter">🔍 Filter</button>
+            <a th:if="${selectedCourseId != null or selectedQuestionBankIdErrors != null or selectedAuthor != null}" th:href="@{/errors(page=1,pageSize=${pageSize})}" class="btn btn-outline">Clear filters</a>
+        </form>
+    </div>
+
+    <!-- Error Message -->
+    <div th:replace="~{fragments/ui :: notice(${errorMessage}, 'error')}"></div>
+
+    <!-- Success Message -->
+    <div th:replace="~{fragments/ui :: notice(${successMessage}, 'success')}"></div>
+
+    <!-- Errors Table Fragment -->
+    <div th:replace="~{fragments/tables::error-table(errors=${questionErrors}, showActions=${true})}"></div>
+
+    <div th:replace="~{fragments/pagination :: controls(${pagination}, 'error(s)')}"></div>
+</main>
+
+</body>
+</html>

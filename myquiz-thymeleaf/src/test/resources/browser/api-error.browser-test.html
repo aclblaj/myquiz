@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>MyQuiz api-error browser contract test</title>
+</head>
+<body>
+<pre id="test-output">Running…</pre>
+<script src="../../../main/resources/static/js/api-error.js"></script>
+<script>
+(async function () {
+    'use strict';
+
+    const output = document.getElementById('test-output');
+    const failures = [];
+
+    function assertEqual(actual, expected, name) {
+        if (actual !== expected) {
+            failures.push(name + ': expected "' + expected + '", got "' + actual + '"');
+        }
+    }
+
+    const apiError = window.MyQuizApiError;
+    if (!apiError) {
+        failures.push('MyQuizApiError was not loaded');
+    } else {
+        assertEqual(
+            apiError.message({payload: {code: 'QUESTION_NOT_FOUND', detail: 'secret'}}, 'fallback'),
+            'The requested question was not found.',
+            'ProblemDetail code'
+        );
+        assertEqual(
+            apiError.message({status: 503, message: 'internal host=secret'}, 'fallback'),
+            'A required service is temporarily unavailable. Please try again later.',
+            'status fallback'
+        );
+        assertEqual(
+            apiError.message({status: 500, payload: {detail: 'stack trace'}}, 'safe fallback'),
+            'safe fallback',
+            'internal error fallback'
+        );
+        assertEqual(
+            apiError.message(new TypeError('network secret'), 'Safe network fallback.'),
+            'Safe network fallback.',
+            'network error fallback'
+        );
+        assertEqual(
+            await apiError.messageFromResponse({
+                status: 404,
+                text: async function () {
+                    return JSON.stringify({code: 'AUTHOR_NOT_FOUND', detail: 'internal details'});
+                }
+            }, 'fallback'),
+            'The requested author was not found.',
+            'response ProblemDetail'
+        );
+        assertEqual(
+            await apiError.messageFromResponse({
+                status: 503,
+                text: async function () {
+                    return 'not JSON: password=secret';
+                }
+            }, 'fallback'),
+            'A required service is temporarily unavailable. Please try again later.',
+            'invalid response body'
+        );
+    }
+
+    if (failures.length > 0) {
+        output.textContent = 'FAILED\n' + failures.join('\n');
+        document.body.dataset.testStatus = 'failed';
+        return;
+    }
+
+    output.textContent = 'PASS: api-error browser contract';
+    document.body.dataset.testStatus = 'passed';
+}()).catch(function (error) {
+    document.getElementById('test-output').textContent = 'FAILED\n' + error;
+    document.body.dataset.testStatus = 'failed';
+});
+</script>
+</body>
+</html>

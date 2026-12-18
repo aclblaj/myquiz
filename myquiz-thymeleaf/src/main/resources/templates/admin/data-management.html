@@ -6,46 +6,50 @@
     <title>Data Management - MyQuiz</title>
     <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
 </head>
-<body>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
 <div th:insert="~{fragments/navigation::menu}"></div>
 
-<div class="container list-page-compact">
-    <h1 class="list-page-title">Data Management Dashboard</h1>
-
-    <div th:if="${message}" class="success-message" th:text="${message}"></div>
-    <div th:if="${error}" class="error-message" th:text="${error}"></div>
-
-    <div class="form-container">
-        <h3>Backup</h3>
-        <p>Export all application data (excluding users, roles, and permissions) as SQL.</p>
-        <a th:if="${menuPermissions['canBackupDatabase']}" th:href="@{/admin/data/export-sql}" class="btn btn-new">📥 Download SQL Backup</a>
-        <p th:if="${!menuPermissions['canBackupDatabase']}" class="list-empty-message">You do not have permission to export backups.</p>
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <div class="list-page-header">
+        <div><h1 class="list-page-title">💾 Data Management Dashboard</h1><p class="ui-description">Export, import, and maintain business data.</p></div>
     </div>
 
-    <div class="form-container">
-        <h3>Restore</h3>
+    <div th:replace="~{fragments/ui :: notice(${message}, 'success')}"></div>
+    <div th:replace="~{fragments/ui :: notice(${error}, 'error')}"></div>
+
+    <div class="form-container mt-3">
+        <h2>Backup</h2>
+        <p>Export all application data (excluding users, roles, and permissions) as SQL.</p>
+        <a th:if="${menuPermissions == null or menuPermissions['canBackupDatabase']}" th:href="@{/admin/data/export-sql}" class="btn btn-primary">📥 Download SQL Backup</a>
+        <p th:if="${menuPermissions != null and !menuPermissions['canBackupDatabase']}" class="list-empty-message">You do not have permission to export backups.</p>
+    </div>
+
+    <div class="form-container mt-3">
+        <h2>Restore</h2>
         <p>Import a previously exported SQL backup file.</p>
-        <form th:if="${menuPermissions['canRestoreDatabase']}" method="post" enctype="multipart/form-data" th:action="@{/admin/data/import-sql}">
-            <input type="file" name="file" accept=".sql" required>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-questions">📤 Import SQL Backup</button>
+        <form th:if="${menuPermissions == null or menuPermissions['canRestoreDatabase']}" method="post" enctype="multipart/form-data" th:action="@{/admin/data/import-sql}">
+            <div class="form-group">
+                <label for="sql-import-file" class="form-label">SQL backup file</label><input id="sql-import-file" type="file" name="file" accept=".sql" required class="form-input">
+            </div>
+            <div class="form-actions mt-3">
+                <button type="submit" class="btn btn-primary">📤 Import SQL Backup</button>
             </div>
         </form>
-        <p th:if="${!menuPermissions['canRestoreDatabase']}" class="list-empty-message">You do not have permission to import backups.</p>
+        <p th:if="${menuPermissions != null and !menuPermissions['canRestoreDatabase']}" class="list-empty-message">You do not have permission to import backups.</p>
     </div>
 
-    <div class="form-container">
-        <h3>Cleanup</h3>
+    <div class="form-container mt-3">
+        <h2>Cleanup</h2>
         <p>Delete all questionBank/application data while keeping auth data unchanged.</p>
-        <form th:if="${menuPermissions['canCleanDatabase']}" method="post" th:action="@{/admin/data/deleteall}">
+        <form th:if="${menuPermissions == null or menuPermissions['canCleanDatabase']}" method="post" th:action="@{/admin/data/deleteall}">
             <input type="hidden" th:if="${_csrf != null}"
                    th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-            <button type="submit" class="btn btn-delete"
-                    onclick="return confirm('Are you sure you want to delete all the database records?')">🗑️ Delete all</button>
+            <details class="ui-confirm"><summary>🗑️ Delete all</summary><p>Are you sure you want to delete all the database records? Close this section to cancel.</p><button type="submit" class="btn btn-delete">Confirm</button></details>
         </form>
-        <p th:if="${!menuPermissions['canCleanDatabase']}" class="list-empty-message">You do not have permission to run cleanup.</p>
+        <p th:if="${menuPermissions != null and !menuPermissions['canCleanDatabase']}" class="list-empty-message">You do not have permission to run cleanup.</p>
     </div>
-</div>
+</main>
 
 </body>
 </html>

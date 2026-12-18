@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Question editor — True/False</title><link rel="stylesheet" th:href="@{/css/styles.css}"></head>
+<body class="ui-page"><div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+<div th:insert="~{fragments/navigation::menu}"></div>
+<main id="main-content" class="container ui-content">
+ <header class="ui-header"><div><h1 th:text="${question.id == null ? 'New true/false question' : 'Edit true/false question'}">Question editor</h1><p class="ui-description">Edit the content, choose the correct answer, review the context, then save.</p></div><span class="badge badge-resource">True / False</span></header>
+ <div th:replace="~{fragments/ui :: notice(${successMessage}, 'success')}"></div>
+ <div th:replace="~{fragments/ui :: notice(${errorMessage}, 'error')}"></div>
+ <div th:replace="~{fragments/question-editor :: quality(${question})}"></div>
+ <p th:if="${menuPermissions != null and !menuPermissions['canModifyQuestion']}" class="ui-notice ui-notice-info">You have read-only access. Changes cannot be saved.</p>
+ <form id="question-editor-form" class="ui-question-form" th:action="@{/questions}" method="post" th:object="${question}" data-question-editor="TRUEFALSE" data-id-prefix="tf-" th:data-sample-url="@{/questions/sample(type='TRUEFALSE')}">
+  <input type="hidden" th:field="*{id}"><input type="hidden" name="questionType" value="TRUEFALSE">
+  <input type="hidden" name="backUrl" th:value="${backToQuestionsUrl}"><input type="hidden" name="page" th:value="${currentPage}"><input type="hidden" name="pageSize" th:value="${pageSize}">
+  <input type="hidden" name="contextCourseId" th:value="${selectedCourseId}"><input type="hidden" name="contextAuthorId" th:value="${selectedAuthorId}"><input type="hidden" name="contextQuestionBankId" th:value="${selectedQuestionBankId}"><input type="hidden" name="contextType" th:value="${selectedType}">
+  <div th:if="${#fields.hasAnyErrors()}" class="ui-notice ui-notice-error" role="alert"><strong>Please review the form:</strong><ul><li th:each="issue : ${#fields.errors('*')}" th:text="${issue}"></li></ul></div>
+  <div class="ui-editor-layout"><div class="ui-editor-main">
+   <div th:replace="~{fragments/question-editor :: content('tf-')}"></div>
+   <fieldset class="ui-editor-section"><legend>2. Correct answer</legend>
+    <div class="ui-correct-answer"><label for="tf-response" class="form-label">Choose the correct answer</label><select id="tf-response" th:field="*{response1}" class="form-select" required><option value="">Select True or False</option><option value="True">True</option><option value="False">False</option></select></div>
+    <p class="ui-help">The selected answer receives 100%; the other answer receives 0%.</p>
+   </fieldset>
+   <div th:replace="~{fragments/question-editor :: reference('tf-')}"></div>
+  </div><div th:replace="~{fragments/question-editor :: metadata('tf-', ${questionBanks})}"></div></div>
+  <div id="editor-feedback" class="ui-notice ui-notice-info" role="status" hidden></div>
+  <div class="form-actions ui-editor-actions">
+   <button type="submit" class="btn btn-save" th:if="${menuPermissions == null or menuPermissions['canModifyQuestion']}">Save question</button>
+   <a th:href="${backToQuestionsUrl != null ? backToQuestionsUrl : '/questions'}" class="btn btn-cancel">Cancel / back</a>
+   <details class="ui-actions-menu"><summary class="ui-actions-trigger"><span aria-hidden="true">⚙️</span> Question actions <span class="ui-actions-caret" aria-hidden="true">▾</span></summary><div class="ui-actions-body">
+    <a th:href="@{/questions/add(type='TRUEFALSE',courseId=${selectedCourseId},questionBankId=${selectedQuestionBankId},authorId=${selectedAuthorId},page=${currentPage},pageSize=${pageSize},backUrl=${backToQuestionsUrl})}" class="btn btn-outline" th:if="${menuPermissions == null or menuPermissions['canModifyQuestion']}">New question</a>
+    <button type="button" class="btn btn-outline" data-editor-sample="true" hidden th:if="${menuPermissions == null or menuPermissions['canModifyQuestion']}">Load sample</button>
+    <th:block th:if="${question.id != null}">
+     <a th:href="@{/questions/{id}(id=${question.id},page=${currentPage},pageSize=${pageSize},courseId=${selectedCourseId},questionBankId=${selectedQuestionBankId},authorId=${selectedAuthorId},type=${selectedType})}" class="btn btn-outline">View question</a>
+     <a th:href="@{/questions/{id}/duplicates(id=${question.id},page=${currentPage},pageSize=${pageSize},courseId=${selectedCourseId},questionBankId=${selectedQuestionBankId},authorId=${selectedAuthorId},type=${selectedType})}" class="btn btn-outline">Duplicates</a>
+     <a th:href="@{/questions/{id}/correction(id=${question.id},page=${currentPage},pageSize=${pageSize},courseId=${selectedCourseId},questionBankId=${selectedQuestionBankId},authorId=${selectedAuthorId},type=${selectedType})}" class="btn btn-outline" th:if="${menuPermissions == null or menuPermissions['canUseAiTools']}">AI correction</a>
+     <details class="ui-confirm ui-action-divider" th:if="${menuPermissions == null or menuPermissions['canModifyQuestion']}"><summary>Delete question</summary><p>Delete this question permanently? This action cannot be undone. Close this section to cancel.</p><button type="submit" form="question-delete-form" class="btn btn-delete">Confirm delete</button></details>
+    </th:block>
+    <span th:if="${question.id == null}" class="ui-help">Save first to enable View, Duplicates, AI correction, and Delete.</span>
+   </div></details>
+  </div>
+ </form>
+ <form id="question-delete-form" th:if="${question.id != null}" th:action="@{/questions/{id}(id=${question.id})}" method="post"><input type="hidden" name="_method" value="DELETE"><input type="hidden" name="backUrl" th:value="${backToQuestionsUrl}"><input type="hidden" name="page" th:value="${currentPage}"><input type="hidden" name="pageSize" th:value="${pageSize}"><input type="hidden" name="contextCourseId" th:value="${selectedCourseId}"><input type="hidden" name="contextAuthorId" th:value="${selectedAuthorId}"><input type="hidden" name="contextQuestionBankId" th:value="${selectedQuestionBankId}"><input type="hidden" name="contextType" th:value="${selectedType}"></form>
+</main>
+<script th:src="@{/js/question-editor.js}" defer></script>
+
+</body></html>

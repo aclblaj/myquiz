@@ -54,6 +54,27 @@ class QuestionUpsertValidationTest {
         assertFalse(violations.isEmpty());
     }
 
+    @Test
+    void acceptsTrueFalseAnswerWithoutSeparateWeights() {
+        QuestionUpsertDto dto = validQuestion();
+        dto.setType(QuestionType.TRUEFALSE);
+        dto.setResponse1(" false ");
+        dto.setResponse2(null);
+        dto.setResponse3(null);
+        dto.setResponse4(null);
+
+        assertTrue(validator.validate(dto).isEmpty());
+    }
+
+    @Test
+    void rejectsTrueFalseAnswerOutsideTrueOrFalse() {
+        QuestionUpsertDto dto = validQuestion();
+        dto.setType(QuestionType.TRUEFALSE);
+        dto.setResponse1("Maybe");
+
+        assertFalse(validator.validate(dto).isEmpty());
+    }
+
     private static QuestionUpsertDto validQuestion() {
         QuestionUpsertDto dto = new QuestionUpsertDto();
         dto.setQuestionBankId(1L);

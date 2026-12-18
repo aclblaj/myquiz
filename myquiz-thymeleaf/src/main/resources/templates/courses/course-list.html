@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Courses List</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <div class="list-page-header">
+        <div><h1 class="list-page-title">Courses <span class="ui-count" th:text="${totalElements != null ? totalElements : 0}">0</span></h1><p class="ui-description">Manage courses, study periods, and question banks.</p></div>
+        <a th:if="${menuPermissions == null or menuPermissions['canModifyCourse']}" th:href="@{/courses/new(selectedCourseId=${selectedCourseId},selectedYear=${selectedYear},page=${currentPage},pageSize=${pageSize})}" class="btn btn-primary" title="Add New Course">➕ Add Course</a>
+    </div>
+
+    <div th:replace="~{fragments/feedback :: recompute-feedback(${message})}"></div>
+
+    <div th:if="${message != null and !#strings.contains(message, 'Recompute started:')}" class="list-success-message" th:text="${message}"></div>
+
+    <!-- Search Filter Section -->
+    <div class="searchfilter">
+        <form method="get" th:action="@{/courses/filter}" class="searchfilter-form">
+            <div class="list-filter-field">
+                <label for="courseFilter" class="searchfilter-label">Course</label>
+                <select id="courseFilter" name="selectedCourseId" class="searchfilter-select">
+                    <option value="">All Courses</option>
+                    <option th:each="course : ${courses}"
+                            th:value="${course.id}"
+                            th:text="${course.course}"
+                            th:selected="${course.id == selectedCourseId}"></option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="yearFilter" class="searchfilter-label">University Year</label>
+                <select id="yearFilter" name="selectedYear" class="searchfilter-select">
+                    <option value="">All Years</option>
+                    <option th:each="year : ${years}"
+                            th:value="${year}"
+                            th:text="${year}"
+                            th:selected="${year == selectedYear}"></option>
+                </select>
+            </div>
+            <div class="list-filter-field">
+                <label for="pageSize" class="searchfilter-label">Page Size</label>
+                <select id="pageSize" name="pageSize" class="searchfilter-select">
+                    <th:block th:replace="~{fragments/pagination :: page-size-options(${pageSize})}"></th:block>
+                </select>
+            </div>
+            <input type="hidden" name="page" value="1">
+            <button type="submit" class="btn-filter">🔍 Filter</button>
+            <a th:if="${selectedCourseId != null or selectedYear != null}" th:href="@{/courses(page=1,pageSize=${pageSize})}" class="btn btn-outline">Clear filters</a>
+        </form>
+    </div>
+
+    <!-- Error Message -->
+    <div th:if="${errorMessage}" class="list-error-message" th:text="${errorMessage}"></div>
+
+    <!-- Styled Table -->
+    <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table">
+        <thead>
+        <tr>
+            <th scope="col">Course Name</th>
+            <th scope="col">Description</th>
+            <th scope="col">Study period</th>
+            <th scope="col">Question Banks</th>
+            <th scope="col">Actions</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:if="${filterCourses != null}" th:each="course : ${filterCourses}" class="data-row">
+            <td><a class="ui-row-title" th:if="${course.id != null}" th:href="@{/courses/{id}(id=${course.id})}" th:text="${course.course != null ? course.course : '-'}"></a><span th:unless="${course.id != null}" th:text="${course.course}"></span></td>
+            <td th:text="${course.description != null ? course.description : '-'}"></td>
+            <td><span th:text="${course.universityYear != null ? course.universityYear : '—'}"></span><br><small class="ui-muted" th:text="${course.semester != null ? 'Semester ' + course.semester : 'Semester unspecified'}"></small></td>
+            <td><a class="badge badge-resource" th:classappend="${course.questionBankCount == 0 ? 'ui-muted' : ''}" th:href="@{/question-banks/course/id/{id}(id=${course.id})}" th:text="${course.questionBankCount + (course.questionBankCount == 1 ? ' bank' : ' banks')}"></a></td>
+            <td>
+                <div th:replace="~{fragments/actions/courses :: course-actions(${course}, ${selectedCourseId}, ${selectedYear}, ${currentPage}, ${pageSize}, 'action-cell', ${false})}"></div>
+            </td>
+        </tr>
+        <tr th:if="${filterCourses == null || #lists.isEmpty(filterCourses)}" class="empty-row">
+            <td colspan="5" class="list-empty-message">No courses found for the selected criteria</td>
+        </tr>
+        </tbody>
+    </table></div>
+
+    <div th:replace="~{fragments/pagination :: controls(${pagination}, 'course(s)')}"></div>
+</main>
+
+
+
+</body>
+</html>

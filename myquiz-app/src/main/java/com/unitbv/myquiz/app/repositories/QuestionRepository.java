@@ -7,6 +7,9 @@ import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
+
 /**
  * Repository interface for Question entity operations.
  * Uses Specification pattern for flexible and composable queries.
@@ -17,6 +20,8 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface QuestionRepository extends PagingAndSortingRepository<Question, Long>, CrudRepository<Question, Long>, JpaSpecificationExecutor<Question> {
+
+    List<Question> findAllByQuestionBankAuthor_IdIn(Collection<Long> questionBankAuthorIds);
 
     /**
      * Get database encoding setting.

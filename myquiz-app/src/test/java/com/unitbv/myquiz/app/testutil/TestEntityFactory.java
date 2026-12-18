@@ -9,7 +9,7 @@ import com.unitbv.myquiz.app.repositories.AuthorRepository;
 import com.unitbv.myquiz.app.repositories.QuestionRepository;
 import com.unitbv.myquiz.app.repositories.QuestionBankAuthorRepository;
 import com.unitbv.myquiz.app.repositories.QuestionBankRepository;
-import com.unitbv.myquiz.app.services.CourseService;
+import com.unitbv.myquiz.app.services.course.CourseService;
 import org.springframework.stereotype.Component;
 @Component
 public class TestEntityFactory {

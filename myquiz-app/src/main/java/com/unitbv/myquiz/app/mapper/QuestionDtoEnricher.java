@@ -6,7 +6,7 @@ import com.unitbv.myquiz.api.dto.QuestionErrorDto;
 import com.unitbv.myquiz.app.entities.Question;
 import com.unitbv.myquiz.app.entities.QuestionDuplicate;
 import com.unitbv.myquiz.app.entities.QuestionError;
-import com.unitbv.myquiz.app.services.MyUtil;
+import com.unitbv.myquiz.app.util.MyUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Helper class to enrich QuestionDto with error and duplicate information.
@@ -21,7 +22,7 @@ import java.util.List;
 @Component
 public final class QuestionDtoEnricher {
 
-    Logger logger = LoggerFactory.getLogger(QuestionDtoEnricher.class);
+    private static final Logger logger = LoggerFactory.getLogger(QuestionDtoEnricher.class);
 
     private final QuestionDuplicateMapper questionDuplicateMapper;
 
@@ -35,11 +36,8 @@ public final class QuestionDtoEnricher {
     }
 
     public void enrichWithErrors(QuestionDto dto, Question question, List<QuestionDuplicate> duplicateLinks) {
-        if (dto == null || question == null) {
-            logger.error("QuestionDtoEnricher.enrichWithErrors error, null dto or question");
-            return;
-        }
-        dto.setDuplicateCount(duplicateLinks == null ? question.getDuplicateCount() : duplicateLinks.size());
+        Objects.requireNonNull(dto, "dto");
+        Objects.requireNonNull(question, "question");
 
         List<QuestionErrorDto> errorDtos = new ArrayList<>();
         if (question.getQuestionErrors() != null && !question.getQuestionErrors().isEmpty()) {
@@ -53,8 +51,8 @@ public final class QuestionDtoEnricher {
                     errorDtos.add(errorDto);
                 }
             }
-            dto.setErrors(errorDtos);
         }
+        dto.setErrors(errorDtos);
         logger.debug("Enriched question {} with {} errors", question.getId(), errorDtos.size());
         enrichWithDuplicates(dto, question, duplicateLinks);
     }
@@ -64,16 +62,15 @@ public final class QuestionDtoEnricher {
     }
 
     public void enrichWithDuplicates(QuestionDto dto, Question question, List<QuestionDuplicate> duplicateLinks) {
-        if (dto == null || question == null) {
-            return;
-        }
+        Objects.requireNonNull(dto, "dto");
+        Objects.requireNonNull(question, "question");
         if (duplicateLinks != null) {
             List<QuestionDuplicateDto> duplicateDtos = duplicateLinks.stream()
-                    .map(duplicate -> question.getId().equals(duplicate.getQuestion().getId())
-                            ? questionDuplicateMapper.toDuplicateDto(duplicate, duplicate.getDuplicateQuestion())
-                            : questionDuplicateMapper.toDuplicateDto(duplicate, duplicate.getQuestion()))
+                    .map(duplicate -> toDuplicateDtoForQuestion(duplicate, question.getId()))
+                    .filter(Objects::nonNull)
                     .toList();
             dto.setDuplicates(duplicateDtos);
+            dto.setDuplicateCount(duplicateDtos.size());
             logger.debug("Enriched question {} with {} duplicates", question.getId(), duplicateDtos.size());
             return;
         }
@@ -84,23 +81,36 @@ public final class QuestionDtoEnricher {
         // Enrich with duplicates from both directions
         List<QuestionDuplicateDto> duplicateDtos = new ArrayList<>();
         if (question.getDuplicateLinks() != null) {
-            for (QuestionDuplicate dup : question.getDuplicateLinks()) {
-                Question other = dup.getDuplicateQuestion();
-                if (other != null) {
-                    duplicateDtos.add(questionDuplicateMapper.toDuplicateDto(dup, other));
-                }
-            }
+            question.getDuplicateLinks().stream()
+                    .map(duplicate -> toDuplicateDtoForQuestion(duplicate, question.getId()))
+                    .filter(Objects::nonNull)
+                    .forEach(duplicateDtos::add);
         }
         if (question.getDuplicateOfLinks() != null) {
-            for (QuestionDuplicate dup : question.getDuplicateOfLinks()) {
-                Question other = dup.getQuestion();
-                if (other != null) {
-                    duplicateDtos.add(questionDuplicateMapper.toDuplicateDto(dup, other));
-                }
-            }
+            question.getDuplicateOfLinks().stream()
+                    .map(duplicate -> toDuplicateDtoForQuestion(duplicate, question.getId()))
+                    .filter(Objects::nonNull)
+                    .forEach(duplicateDtos::add);
         }
         logger.debug("Enriched question {} with {} duplicates", question.getId(), duplicateDtos.size());
         dto.setDuplicates(duplicateDtos);
+        dto.setDuplicateCount(duplicateDtos.size());
+    }
+
+    private QuestionDuplicateDto toDuplicateDtoForQuestion(QuestionDuplicate duplicate, Long questionId) {
+        if (duplicate == null || questionId == null
+                || duplicate.getQuestion() == null || duplicate.getDuplicateQuestion() == null) {
+            return null;
+        }
+        Long firstQuestionId = duplicate.getQuestion().getId();
+        Long secondQuestionId = duplicate.getDuplicateQuestion().getId();
+        if (questionId.equals(firstQuestionId)) {
+            return questionDuplicateMapper.toDuplicateDto(duplicate, duplicate.getDuplicateQuestion());
+        }
+        if (questionId.equals(secondQuestionId)) {
+            return questionDuplicateMapper.toDuplicateDto(duplicate, duplicate.getQuestion());
+        }
+        return null;
     }
 
     public void enrichListWithErrors(List<QuestionDto> dtos, List<Question> questions) {

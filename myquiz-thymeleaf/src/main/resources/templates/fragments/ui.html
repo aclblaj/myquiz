@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<a th:fragment="skip-link(target)" class="ui-skip-link" th:href="${'#' + target}">Skip to content</a>
+<header th:fragment="page-header(title, description)" class="ui-header">
+    <div><h1 th:text="${title}">Page</h1><p th:if="${description != null and !#strings.isEmpty(description)}" class="ui-description" th:text="${description}"></p></div>
+</header>
+<div th:fragment="notice(message, kind)" th:if="${message != null and !#strings.isEmpty(message)}" class="ui-notice"
+     th:classappend="${kind == 'error' ? 'ui-notice-error' : (kind == 'success' ? 'ui-notice-success' : 'ui-notice-info')}"
+     th:attr="role=${kind == 'error' ? 'alert' : 'status'}" th:text="${message}"></div>
+</body>
+</html>

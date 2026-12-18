@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Question Bank Statistics</title>
+    <link rel="stylesheet" type="text/css" th:href="@{/css/styles.css}">
+</head>
+<body class="ui-page">
+<div th:replace="~{fragments/ui :: skip-link('main-content')}"></div>
+<div th:insert="~{fragments/navigation::menu}"></div>
+
+<main id="main-content" class="container mt-3 list-page-compact ui-content">
+    <header th:replace="~{fragments/ui :: page-header(${questionBank != null ? 'Statistics for Question Bank: ' + questionBank.name : 'Statistics for Question Bank'}, 'Question distribution and data quality for this bank.')}"></header>
+
+    <div class="form-container" th:if="${questionBank != null && questionBank.id != null}">
+        <h2>Question Bank Information</h2>
+        <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="detail-table">
+            <tr><th scope="row">Question Bank ID</th><td th:text="${questionBank.id}">N/A</td></tr>
+            <tr><th scope="row">Question Bank Name</th><td th:text="${questionBank.name}">N/A</td></tr>
+            <tr><th scope="row">Course</th><td th:text="${questionBank.course}">N/A</td></tr>
+        </table></div>
+
+        <div class="form-actions print-hide" th:insert="~{fragments/actions/question-banks :: question-bank-actions(${questionBank}, ${page}, ${pageSize != null ? pageSize : 10}, ${selectedCourseId != null ? selectedCourseId : questionBank.courseId}, 'statistics')}"></div>
+        <div class="form-actions print-hide">
+            <a th:href="${backToQuestionBankUrl != null ? backToQuestionBankUrl : '/question-banks'}" class="btn btn-cancel">↩️ Back to Question Banks</a>
+        </div>
+    </div>
+
+    <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Data table; scroll horizontally for more columns"><table class="styled-table mt-3">
+        <thead>
+        <tr>
+            <th scope="col">Author</th>
+            <th scope="col">Multichoice Questions</th>
+            <th scope="col">True/False Questions</th>
+            <th scope="col">Errors</th>
+            <th scope="col" class="action-cell">Actions</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="stat : ${authorStats}" class="data-row">
+            <td th:text="${stat.authorName != null ? stat.authorName : '-'}"></td>
+            <td th:text="${stat.mcCount != null ? stat.mcCount : 0}">0</td>
+            <td th:text="${stat.tfCount != null ? stat.tfCount : 0}">0</td>
+            <td th:text="${stat.errorCount != null ? stat.errorCount : 0}">0</td>
+            <td class="action-cell">
+                <a th:href="@{/questions(authorId=${stat.authorId}, questionBankId=${questionBank.id}, courseId=${questionBank.courseId}, page=1, pageSize=${pageSize != null ? pageSize : 10})}" class="btn btn-questions btn-small">📚 Questions</a>
+            </td>
+        </tr>
+        <tr th:if="${authorStats == null or #lists.isEmpty(authorStats)}" class="empty-row">
+            <td colspan="5" class="list-empty-message">No statistics found for this question bank.</td>
+        </tr>
+        </tbody>
+    </table></div>
+</main>
+
+
+</body>
+</html>

@@ -10,29 +10,7 @@ import com.unitbv.myquiz.app.entities.QuestionBankAuthor;
  * Shared constants and lightweight builders used by myquiz-app service tests.
  */
 public final class ServiceTestData {
-    public static final String DEFAULT_DUPLICATE_COURSE = "BD";
-    public static final int DEFAULT_MAX_QUESTIONS = 200;
-
-    public static final String DEFAULT_FOLDER_PATH = "C:\\Temp\\myquiz\\inpQ1\\";
-    public static final String DEFAULT_EXCEL_PATH = "C:\\Downloads\\sablonInpQ.xlsx";
-
-    public static final String PARSE_FOLDER_COURSE_PREFIX = "BD-TEST-";
-    public static final String PARSE_FOLDER_DESCRIPTION = "Datenbanken";
-    public static final String PARSE_FOLDER_QUESTION_BANK_PREFIX = "Q1-";
-
-    public static final String SINGLE_FILE_COURSE = "BD-NetAlg";
-    public static final String SINGLE_FILE_COURSE_DESCRIPTION = "BD-Network Algorithms";
     public static final String SINGLE_FILE_QUESTION_BANK = "NetAlg";
-
-    public static final String ARCHIVE_COURSE = "26-SSI";
-    public static final String ARCHIVE_COURSE_DESCRIPTION = "Securitatea sistemelor informatice";
-    public static final String ARCHIVE_QUESTION_BANK = "Q1";
-    public static final String ARCHIVE_FILE_NAME = "2026-SSI-inpQ1 25 intrebari - Kap. 1-4 - Erste Teil - Fragen Vorbereitung-39230.zip";
-
-    public static final String DB_TEST_COURSE = "TEST_DB_CONN";
-    public static final String DB_TEST_COURSE_DESCRIPTION = "Test Database Connectivity";
-    public static final String DB_PERSIST_TEST_COURSE = "TEST_DB_CONN_PERSIST";
-    public static final String DB_PERSIST_TEST_COURSE_DESCRIPTION = "Test Database Connectivity - Persistent";
 
     public static final String AUTHOR_NAME = "Erika Diana Mustermann";
     public static final String AUTHOR_INITIALS = "EDM";

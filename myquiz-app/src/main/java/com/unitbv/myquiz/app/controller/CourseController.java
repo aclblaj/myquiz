@@ -4,12 +4,16 @@ import com.unitbv.myquiz.api.dto.CourseDto;
 import com.unitbv.myquiz.api.dto.CourseDuplicateRecomputeResultDto;
 import com.unitbv.myquiz.api.dto.CourseUpsertDto;
 import com.unitbv.myquiz.api.dto.DuplicateRecomputeHistoryDto;
+import com.unitbv.myquiz.api.dto.DuplicateDeletionJobDto;
 import com.unitbv.myquiz.api.dto.DuplicateStatisticsDto;
 import com.unitbv.myquiz.api.interfaces.CourseApi;
 import com.unitbv.myquiz.api.settings.ControllerSettings;
-import com.unitbv.myquiz.app.services.CourseService;
-import com.unitbv.myquiz.app.services.DuplicateDeletionTaskService;
-import com.unitbv.myquiz.app.services.ExportService;
+import com.unitbv.myquiz.app.exception.ApiException;
+import com.unitbv.myquiz.app.exception.InvalidRequestException;
+import com.unitbv.myquiz.app.services.course.CourseService;
+import com.unitbv.myquiz.app.services.duplicate.DuplicateDeletionTaskService;
+import com.unitbv.myquiz.app.services.files.ExportService;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -46,53 +50,40 @@ public class CourseController implements CourseApi {
     }
 
     @Override
-    public ResponseEntity<Void> deleteCourseById(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteCourseById(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         log.info("Deleting course with id: {}", id);
         courseService.deleteCourseById(id);
         return ResponseEntity.noContent().build();
     }
 
     @Override
-    public ResponseEntity<CourseDto> findById(@PathVariable Long id) {
+    public ResponseEntity<CourseDto> findById(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         log.info("Finding course with id: {}", id);
-        CourseDto course = courseService.findById(id);
-        if (course == null) {
-            return ResponseEntity.notFound().build();
-        }
-        return ResponseEntity.ok(course);
+        return ResponseEntity.ok(courseService.findById(id));
     }
 
     @Override
     public ResponseEntity<Void> updateCourse(
-            @PathVariable Long id,
+            @PathVariable(ControllerSettings.PATH_ID) Long id,
             @Valid @RequestBody CourseUpsertDto courseDto) {
         log.info("Updating course with id: {}", id);
-        if (courseDto != null) {
-            courseService.updateCourseFromInput(id, courseDto);
-        }
+        courseService.updateCourseFromInput(id, courseDto);
         return ResponseEntity.noContent().build();
     }
 
     @Override
     public ResponseEntity<CourseDto> createCourse(@Valid @RequestBody CourseUpsertDto courseDto) {
-        if (courseDto == null) {
-            log.warn("Attempted to create course with null CourseUpsertDto");
-            return ResponseEntity.badRequest().build();
-        }
         log.info("Creating new course: {}", courseDto);
         return ResponseEntity.status(HttpStatus.CREATED).body(courseService.createCourseFromInput(courseDto));
     }
 
     @Override
-    public ResponseEntity<byte[]> exportCourseXml(@PathVariable Long id) {
+    public ResponseEntity<byte[]> exportCourseXml(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         if (!hasExportXmlPermission()) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            throw new ApiException(ApiErrorCode.ACCESS_DENIED, "EXPORT_XML permission required");
         }
 
         CourseDto course = courseService.findById(id);
-        if (course == null) {
-            return ResponseEntity.notFound().build();
-        }
 
         String courseName = course.getCourse();
         String xml = exportService.generateCourseXml(courseName);
@@ -115,160 +106,98 @@ public class CourseController implements CourseApi {
     }
 
     @Override
-    public ResponseEntity<CourseDuplicateRecomputeResultDto> recomputeCourseDuplicates(@PathVariable Long id) {
-        try {
-            CourseDuplicateRecomputeResultDto result = courseService.recomputeDuplicatesForCourse(id);
-            return ResponseEntity.ok(result);
-        } catch (IllegalArgumentException e) {
-            log.atWarn().addArgument(id).addArgument(e.getMessage())
-                .log("Could not recompute duplicates for course {}: {}");
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id)
-                .log("Failed to recompute duplicates for course {}");
-            return ResponseEntity.internalServerError().build();
-        }
+    public ResponseEntity<CourseDuplicateRecomputeResultDto> recomputeCourseDuplicates(@PathVariable(ControllerSettings.PATH_ID) Long id) {
+        CourseDuplicateRecomputeResultDto result = courseService.recomputeDuplicatesForCourse(id);
+        return ResponseEntity.ok(result);
     }
 
     @Override
     public ResponseEntity<CourseDuplicateRecomputeResultDto> recomputeCourseDuplicatesWithStrategy(
-            @RequestParam(value = "courseId", required = false) Long courseId,
-            @RequestParam("strategy") String strategy,
-            @RequestParam(value = "questionBankId", required = false) Long questionBankId,
-            @RequestParam(value = "authorId", required = false) Long authorId) {
-        try {
-            CourseDuplicateRecomputeResultDto result;
-            if (questionBankId != null && authorId != null) {
-                result = courseService.recomputeDuplicatesForAuthor(questionBankId, authorId, strategy);
-            } else if (questionBankId != null) {
-                result = courseService.recomputeDuplicatesForQuestionBank(questionBankId, strategy);
-            } else {
-                if (courseId == null) {
-                    return ResponseEntity.badRequest().build();
-                }
-                result = courseService.recomputeDuplicatesForCourseWithStrategy(courseId, strategy);
-            }
-            return ResponseEntity.ok(result);
-        } catch (IllegalArgumentException e) {
-            log.atWarn().addArgument(courseId).addArgument(e.getMessage())
-                .log("Could not recompute duplicates for courseId '{}': {}");
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
-            log.atError().setCause(e).addArgument(courseId)
-                .log("Failed to recompute duplicates for courseId '{}'");
-            return ResponseEntity.internalServerError().build();
+            @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) Long courseId,
+            @RequestParam(ControllerSettings.PARAM_STRATEGY) String strategy,
+            @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) Long questionBankId,
+            @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) Long authorId) {
+        validateScope(courseId, questionBankId, authorId);
+        validateStrategy(strategy);
+
+        CourseDuplicateRecomputeResultDto result;
+        if (questionBankId != null && authorId != null) {
+            result = courseService.recomputeDuplicatesForAuthor(questionBankId, authorId, strategy);
+        } else if (questionBankId != null) {
+            result = courseService.recomputeDuplicatesForQuestionBank(questionBankId, strategy);
+        } else {
+            result = courseService.recomputeDuplicatesForCourseWithStrategy(courseId, strategy);
         }
+        return ResponseEntity.ok(result);
     }
 
     @Override
     public ResponseEntity<DuplicateStatisticsDto> getDuplicateStatistics(
-            @RequestParam(value = "courseId", required = false) Long courseId,
-            @RequestParam(value = "questionBankId", required = false) Long questionBankId,
-            @RequestParam(value = "authorId", required = false) Long authorId) {
-        try {
-            DuplicateStatisticsDto statistics;
-            if (questionBankId != null && authorId != null) {
-                statistics = courseService.getDuplicateStatisticsForAuthor(questionBankId, authorId);
-            } else if (questionBankId != null) {
-                statistics = courseService.getDuplicateStatisticsForQuestionBank(questionBankId);
-            } else {
-                if (courseId == null) {
-                    return ResponseEntity.badRequest().build();
-                }
-                statistics = courseService.getDuplicateStatistics(courseId);
-            }
-            return ResponseEntity.ok(statistics);
-        } catch (IllegalArgumentException e) {
-            log.atWarn().addArgument(courseId).addArgument(e.getMessage())
-                .log("Could not get statistics for courseId '{}': {}");
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
-            log.atError().setCause(e).addArgument(courseId)
-                .log("Failed to get statistics for courseId '{}'");
-            return ResponseEntity.internalServerError().build();
+            @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) Long courseId,
+            @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) Long questionBankId,
+            @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) Long authorId) {
+        validateScope(courseId, questionBankId, authorId);
+
+        DuplicateStatisticsDto statistics;
+        if (questionBankId != null && authorId != null) {
+            statistics = courseService.getDuplicateStatisticsForAuthor(questionBankId, authorId);
+        } else if (questionBankId != null) {
+            statistics = courseService.getDuplicateStatisticsForQuestionBank(questionBankId);
+        } else {
+            statistics = courseService.getDuplicateStatistics(courseId);
         }
+        return ResponseEntity.ok(statistics);
     }
 
     @Override
     public ResponseEntity<Integer> clearDuplicatesForCourse(
-            @RequestParam(value = "courseId", required = false) Long courseId,
-            @RequestParam(value = "questionBankId", required = false) Long questionBankId,
-            @RequestParam(value = "authorId", required = false) Long authorId) {
-        try {
-            int clearedCount;
-            if (questionBankId != null && authorId != null) {
-                clearedCount = courseService.clearDuplicatesForAuthor(questionBankId, authorId);
-            } else if (questionBankId != null) {
-                clearedCount = courseService.clearDuplicatesForQuestionBank(questionBankId);
-            } else {
-                if (courseId == null) {
-                    return ResponseEntity.badRequest().build();
-                }
-                clearedCount = courseService.clearDuplicatesForCourse(courseId);
-            }
-            return ResponseEntity.ok(clearedCount);
-        } catch (IllegalArgumentException e) {
-            log.atWarn().addArgument(courseId).addArgument(e.getMessage())
-                .log("Could not clear duplicates for courseId '{}': {}");
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
-            log.atError().setCause(e).addArgument(courseId)
-                .log("Failed to clear duplicates for courseId '{}'");
-            return ResponseEntity.internalServerError().build();
+            @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) Long courseId,
+            @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) Long questionBankId,
+            @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) Long authorId) {
+        validateScope(courseId, questionBankId, authorId);
+
+        int clearedCount;
+        if (questionBankId != null && authorId != null) {
+            clearedCount = courseService.clearDuplicatesForAuthor(questionBankId, authorId);
+        } else if (questionBankId != null) {
+            clearedCount = courseService.clearDuplicatesForQuestionBank(questionBankId);
+        } else {
+            clearedCount = courseService.clearDuplicatesForCourse(courseId);
         }
+        return ResponseEntity.ok(clearedCount);
     }
 
     // ---- Recompute History endpoints ----
 
     @Override
     public ResponseEntity<List<DuplicateRecomputeHistoryDto>> getRecomputeHistory() {
-        try {
-            List<DuplicateRecomputeHistoryDto> history = courseService.getRecomputeHistory();
-            return ResponseEntity.ok(history);
-        } catch (Exception e) {
-            log.atError().setCause(e).log("Failed to retrieve recompute history");
-            return ResponseEntity.internalServerError().build();
-        }
+        List<DuplicateRecomputeHistoryDto> history = courseService.getRecomputeHistory();
+        return ResponseEntity.ok(history);
     }
 
     @Override
     public ResponseEntity<DuplicateRecomputeHistoryDto> saveRecomputeHistory(
             @Valid @RequestBody DuplicateRecomputeHistoryDto historyDto) {
-        if (historyDto == null) {
-            return ResponseEntity.badRequest().build();
-        }
-        try {
-            CourseDuplicateRecomputeResultDto result = buildResultFromHistoryDto(historyDto);
-            DuplicateRecomputeHistoryDto saved = courseService.saveRecomputeHistory(
-                    result,
-                    historyDto.getStrategy(),
-                    historyDto.getCourseId(),
-                    historyDto.getQuestionBankId(),
-                    historyDto.getAuthorId());
-            return ResponseEntity.ok(saved);
-        } catch (Exception e) {
-            log.atError().setCause(e).log("Failed to save recompute history entry");
-            return ResponseEntity.internalServerError().build();
-        }
+        CourseDuplicateRecomputeResultDto result = buildResultFromHistoryDto(historyDto);
+        DuplicateRecomputeHistoryDto saved = courseService.saveRecomputeHistory(
+                result,
+                historyDto.getStrategy(),
+                historyDto.getCourseId(),
+                historyDto.getQuestionBankId(),
+                historyDto.getAuthorId());
+        return ResponseEntity.ok(saved);
     }
 
     @Override
-    public ResponseEntity<Void> deleteRecomputeHistoryEntry(@PathVariable Long id) {
-        try {
-            courseService.deleteRecomputeHistoryEntry(id);
-            return ResponseEntity.noContent().build();
-        } catch (IllegalArgumentException e) {
-            log.atWarn().addArgument(id).addArgument(e.getMessage())
-                .log("Could not delete recompute history entry id='{}': {}");
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id)
-                .log("Failed to delete recompute history entry id='{}'");
-            return ResponseEntity.internalServerError().build();
-        }
+    public ResponseEntity<Void> deleteRecomputeHistoryEntry(@PathVariable(ControllerSettings.PATH_ID) Long id) {
+        courseService.deleteRecomputeHistoryEntry(id);
+        return ResponseEntity.noContent().build();
     }
 
     private CourseDuplicateRecomputeResultDto buildResultFromHistoryDto(DuplicateRecomputeHistoryDto dto) {
+        if (dto == null) {
+            throw new InvalidRequestException("History payload cannot be null");
+        }
         CourseDuplicateRecomputeResultDto result = new CourseDuplicateRecomputeResultDto();
         result.setCourseId(dto.getCourseId());
         result.setCourseName(dto.getCourseName());
@@ -286,37 +215,43 @@ public class CourseController implements CourseApi {
 
     @Override
     public ResponseEntity<Integer> createDefaultCourses() {
-        try {
-            int createdCount = courseService.createDefaultCourses();
-            log.info("Created {} default courses", createdCount);
-            return ResponseEntity.ok(createdCount);
-        } catch (Exception e) {
-            log.atError().setCause(e).log("Failed to create default courses");
-            return ResponseEntity.internalServerError().build();
-        }
+        int createdCount = courseService.createDefaultCourses();
+        log.info("Created {} default courses", createdCount);
+        return ResponseEntity.ok(createdCount);
     }
 
     @Override
-    public ResponseEntity<String> deleteDuplicateQuestionsInCourse(@PathVariable Long id) {
+    public ResponseEntity<DuplicateDeletionJobDto> deleteDuplicateQuestionsInCourse(@PathVariable(ControllerSettings.PATH_ID) Long id) {
         log.info("Starting background deletion of duplicate questions for course id: {}", id);
-        try {
-            duplicateDeletionTaskService.startDeleteDuplicateQuestionsInCourseAsync(id);
-            return ResponseEntity.status(HttpStatus.ACCEPTED)
-                .body("Duplicate questions deletion started for course id: " + id);
-        } catch (IllegalArgumentException e) {
-            log.atWarn().addArgument(id).addArgument(e.getMessage())
-                .log("Could not start duplicate questions deletion for course {}: {}");
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
-            log.atError().setCause(e).addArgument(id)
-                .log("Failed to start duplicate questions deletion for course {}");
-            return ResponseEntity.internalServerError().build();
-        }
+        DuplicateDeletionJobDto job = duplicateDeletionTaskService.startDeleteDuplicateQuestionsInCourseAsync(id);
+        // The after-commit callback may already have changed QUEUED to RUNNING or REJECTED.
+        job = duplicateDeletionTaskService.getJob(job.getJobId());
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+            .body(job);
     }
 
     @Override
-    public ResponseEntity<String> getDeleteDuplicateQuestionsStatus(@PathVariable Long id) {
-        String lastError = duplicateDeletionTaskService.getDeleteExactDuplicatesLastError(id);
-        return lastError != null ? ResponseEntity.ok(lastError) : ResponseEntity.noContent().build();
+    public ResponseEntity<DuplicateDeletionJobDto> getDeleteDuplicateQuestionsStatus(@PathVariable(ControllerSettings.PATH_ID) Long id) {
+        return ResponseEntity.ok(duplicateDeletionTaskService.getLatestJob(id));
+    }
+
+    @Override
+    public ResponseEntity<DuplicateDeletionJobDto> getDeleteDuplicateQuestionsJob(@PathVariable(ControllerSettings.PATH_JOB_ID) java.util.UUID jobId) {
+        return ResponseEntity.ok(duplicateDeletionTaskService.getJob(jobId));
+    }
+
+    private void validateScope(Long courseId, Long questionBankId, Long authorId) {
+        if (authorId != null && questionBankId == null) {
+            throw new InvalidRequestException("Author scope requires a questionBankId");
+        }
+        if (courseId == null && questionBankId == null) {
+            throw new InvalidRequestException("At least one scope identifier is required");
+        }
+    }
+
+    private void validateStrategy(String strategy) {
+        if (strategy == null || strategy.isBlank()) {
+            throw new InvalidRequestException("Strategy cannot be null or blank");
+        }
     }
 }

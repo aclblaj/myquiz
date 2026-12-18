@@ -18,6 +18,7 @@ import java.util.Set;
 
 import com.unitbv.myquiz.iam.repository.UsersRepository;
 import com.unitbv.myquiz.iam.service.UsersService;
+import com.unitbv.myquiz.iam.exception.ResourceNotFoundException;
 
 @Service
 public class UsersServiceImpl implements UsersService {
@@ -93,6 +94,9 @@ public class UsersServiceImpl implements UsersService {
     @Override
     @CacheEvict(value = "users", allEntries = true)
     public void deleteUser(Long id) {
+        if (!usersRepository.existsById(id)) {
+            throw new ResourceNotFoundException("User not found");
+        }
         usersRepository.deleteById(id);
     }
 
@@ -100,9 +104,9 @@ public class UsersServiceImpl implements UsersService {
     @CacheEvict(value = "users", allEntries = true)
     public User assignRoleToUser(Long userId, Long roleId) {
         User user = usersRepository.findById(userId)
-            .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+            .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         Role role = roleRepository.findById(roleId)
-            .orElseThrow(() -> new RuntimeException("Role not found with id: " + roleId));
+            .orElseThrow(() -> new ResourceNotFoundException("Role not found"));
 
         user.getRoles().add(role);
         return usersRepository.save(user);
@@ -112,9 +116,9 @@ public class UsersServiceImpl implements UsersService {
     @CacheEvict(value = "users", allEntries = true)
     public User removeRoleFromUser(Long userId, Long roleId) {
         User user = usersRepository.findById(userId)
-            .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+            .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         Role role = roleRepository.findById(roleId)
-            .orElseThrow(() -> new RuntimeException("Role not found with id: " + roleId));
+            .orElseThrow(() -> new ResourceNotFoundException("Role not found"));
 
         user.getRoles().remove(role);
         return usersRepository.save(user);
@@ -123,14 +127,14 @@ public class UsersServiceImpl implements UsersService {
     @Override
     public Set<Role> getUserRoles(Long userId) {
         User user = usersRepository.findById(userId)
-            .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+            .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         return user.getRoles();
     }
 
     @Override
     public Set<Permission> getUserPermissions(Long userId) {
         User user = usersRepository.findById(userId)
-            .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+            .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         Set<Permission> permissions = new HashSet<>();
         for (Role role : user.getRoles()) {
@@ -150,7 +154,7 @@ public class UsersServiceImpl implements UsersService {
     @CacheEvict(value = "users", allEntries = true)
     public User enableUser(Long userId) {
         User user = usersRepository.findById(userId)
-            .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+            .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         user.setEnabled(true);
         user.setUpdatedAt(OffsetDateTime.now());
         return usersRepository.save(user);
@@ -160,7 +164,7 @@ public class UsersServiceImpl implements UsersService {
     @CacheEvict(value = "users", allEntries = true)
     public User disableUser(Long userId) {
         User user = usersRepository.findById(userId)
-            .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+            .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         user.setEnabled(false);
         user.setUpdatedAt(OffsetDateTime.now());
         return usersRepository.save(user);

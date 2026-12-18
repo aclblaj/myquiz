@@ -37,7 +37,7 @@ public class QuestionDto {
     private String chapter;
 
     @Schema(description = "Author info")
-    private AuthorInfo author;
+    private AuthorSummaryDto author;
 
     @Schema(description = "QuestionBank name")
     private String questionBankName;
@@ -69,10 +69,10 @@ public class QuestionDto {
     @Schema(description = "Weight for response 4")
     private Double weightResponse4;
 
-    @Schema(description = "Weight for true answer")
+    @Schema(description = "Stored weight for the True response; manual saves derive it as 100 or 0 from the correct answer")
     private Double weightTrue;
 
-    @Schema(description = "Weight for false answer")
+    @Schema(description = "Stored weight for the False response; manual saves derive it as 100 or 0 from the correct answer")
     private Double weightFalse;
 
     @Schema(description = "Row number")

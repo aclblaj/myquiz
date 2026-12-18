@@ -1,7 +1,7 @@
 package com.unitbv.myquiz.app.upload.application;
 
 import com.unitbv.myquiz.api.dto.ArchiveFolderUploadResultDto;
-import com.unitbv.myquiz.api.dto.ArchiveUploadResult;
+import com.unitbv.myquiz.api.dto.ArchiveUploadResultDto;
 import com.unitbv.myquiz.api.types.StudyYear;
 import com.unitbv.myquiz.api.types.TemplateType;
 import com.unitbv.myquiz.app.upload.application.handler.ArchiveFolderUploadHandler;
@@ -68,10 +68,10 @@ class UploadFacadeTest {
     @Test
     void processArchiveUpload_delegatesToArchiveHandler() throws Exception {
         MultipartFile archive = org.mockito.Mockito.mock(MultipartFile.class);
-        ArchiveUploadResult expected = new ArchiveUploadResult(2, "QB", 10L);
+        ArchiveUploadResultDto expected = new ArchiveUploadResultDto(2, "QB", 10L);
         when(archiveUploadHandler.processArchiveUpload(archive, 20L, "QB", StudyYear.Y2026_2027)).thenReturn(expected);
 
-        ArchiveUploadResult result = uploadFacade.processArchiveUpload(archive, 20L, "QB", StudyYear.Y2026_2027);
+        ArchiveUploadResultDto result = uploadFacade.processArchiveUpload(archive, 20L, "QB", StudyYear.Y2026_2027);
 
         assertEquals(expected, result);
         verify(archiveUploadHandler).processArchiveUpload(archive, 20L, "QB", StudyYear.Y2026_2027);

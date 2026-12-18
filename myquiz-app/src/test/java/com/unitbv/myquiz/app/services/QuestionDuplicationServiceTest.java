@@ -1,5 +1,10 @@
 package com.unitbv.myquiz.app.services;
 
+import com.unitbv.myquiz.app.services.duplicate.QuestionDuplicateLinkService;
+import com.unitbv.myquiz.app.services.duplicate.QuestionDuplicationService;
+
+import com.unitbv.myquiz.app.util.MyUtil;
+
 import com.unitbv.myquiz.api.dto.DuplicateRecomputeSummaryDto;
 import com.unitbv.myquiz.api.types.DuplicateComparisonStrategy;
 import com.unitbv.myquiz.api.types.QuestionType;
@@ -31,6 +36,9 @@ class QuestionDuplicationServiceTest {
 
     @Autowired
     private QuestionDuplicationService service;
+
+    @Autowired
+    private QuestionDuplicateLinkService duplicateLinkService;
 
     @Autowired
     private QuestionRepository questionRepository;
@@ -84,11 +92,52 @@ class QuestionDuplicationServiceTest {
         saveDuplicateError(q1, MyUtil.REFORMULATE_QUESTION_TITLE_ALREADY_EXISTS);
         saveDuplicateError(q2, MyUtil.REFORMULATE_QUESTION_ANSWER_ALREADY_EXISTS);
 
-        service.removeDuplicateAssociations(q1.getId());
+        duplicateLinkService.removeDuplicateAssociations(q1.getId());
 
         assertTrue(questionDuplicateRepository.findByQuestionIdOrDuplicateQuestionId(q1.getId(), q1.getId()).isEmpty());
         assertTrue(questionErrorRepository.findByQuestionIdInAndDescriptionStartingWith(List.of(q1.getId(), q2.getId()), MyUtil.REFORMULATE_QUESTION_TITLE_ALREADY_EXISTS).isEmpty());
         assertTrue(questionErrorRepository.findByQuestionIdInAndDescriptionStartingWith(List.of(q1.getId(), q2.getId()), MyUtil.REFORMULATE_QUESTION_ANSWER_ALREADY_EXISTS).isEmpty());
+    }
+
+    @Test
+    void removeSpecificDuplicateAssociations_unlinksOnlySelectedPairsInEitherStoredOrientation() {
+        String marker = "it-selective-remove-" + UUID.randomUUID();
+        Question primary = createQuestionForCourse(ServiceTestData.COURSE, QuestionType.MULTICHOICE, marker + "-primary", marker + "-text", "A1");
+        Question selectedReverse = createQuestionForCourse(ServiceTestData.COURSE, QuestionType.MULTICHOICE, marker + "-reverse", marker + "-text-r", "B1");
+        Question selectedForward = createQuestionForCourse(ServiceTestData.COURSE, QuestionType.MULTICHOICE, marker + "-forward", marker + "-text-f", "C1");
+        Question unselected = createQuestionForCourse(ServiceTestData.COURSE, QuestionType.MULTICHOICE, marker + "-keep", marker + "-text-k", "D1");
+
+        saveDuplicateLinkAs(selectedReverse, primary);
+        saveDuplicateLinkAs(primary, selectedForward);
+        saveDuplicateLinkAs(primary, unselected);
+
+        long removed = duplicateLinkService.removeSpecificDuplicateAssociations(primary.getId(),
+                List.of(selectedReverse.getId(), selectedForward.getId()));
+
+        assertEquals(2L, removed);
+        assertTrue(questionDuplicateRepository.findByQuestionIdOrDuplicateQuestionId(primary.getId(), primary.getId())
+                .stream().allMatch(link -> link.getDuplicateQuestion().getId().equals(unselected.getId())
+                        || link.getQuestion().getId().equals(unselected.getId())));
+        assertTrue(questionDuplicateRepository.findByQuestionIdOrDuplicateQuestionId(selectedReverse.getId(), selectedReverse.getId()).isEmpty());
+        assertTrue(questionDuplicateRepository.findByQuestionIdOrDuplicateQuestionId(selectedForward.getId(), selectedForward.getId()).isEmpty());
+        assertTrue(questionRepository.existsById(primary.getId()));
+        assertTrue(questionRepository.existsById(selectedReverse.getId()));
+        assertTrue(questionRepository.existsById(selectedForward.getId()));
+    }
+
+    @Test
+    void resolveDuplicateLinkKeepsAssociationAndChangesOnlyStatus() {
+        String marker = "it-resolve-duplicate-" + UUID.randomUUID();
+        Question primary = createQuestionForCourse(ServiceTestData.COURSE, QuestionType.MULTICHOICE, marker + "-primary", marker + "-text", "A1");
+        Question duplicate = createQuestionForCourse(ServiceTestData.COURSE, QuestionType.MULTICHOICE, marker + "-duplicate", marker + "-text-d", "B1");
+        saveDuplicateLinkAs(primary, duplicate);
+        QuestionDuplicate link = questionDuplicateRepository.findByQuestionIdOrDuplicateQuestionId(primary.getId(), primary.getId()).getFirst();
+
+        duplicateLinkService.markDuplicateResolved(link.getId());
+
+        var persisted = questionDuplicateRepository.findById(link.getId()).orElseThrow();
+        assertEquals("RESOLVED", persisted.getStatus());
+        assertEquals(1, questionDuplicateRepository.findByQuestionIdOrDuplicateQuestionId(primary.getId(), primary.getId()).size());
     }
 
     @Test
@@ -99,7 +148,7 @@ class QuestionDuplicationServiceTest {
 
         saveDuplicateLink(q1, q2);
 
-        var dto = service.getQuestionDuplicates(q1.getId());
+        var dto = duplicateLinkService.getQuestionDuplicates(q1.getId());
 
         assertEquals(q1.getId(), dto.getId());
         assertEquals(1, dto.getDuplicates().size());
@@ -185,6 +234,13 @@ class QuestionDuplicationServiceTest {
         QuestionDuplicate link = new QuestionDuplicate();
         link.setQuestion(lower);
         link.setDuplicateQuestion(higher);
+        questionDuplicateRepository.save(link);
+    }
+
+    private void saveDuplicateLinkAs(Question question, Question duplicate) {
+        QuestionDuplicate link = new QuestionDuplicate();
+        link.setQuestion(question);
+        link.setDuplicateQuestion(duplicate);
         questionDuplicateRepository.save(link);
     }
 

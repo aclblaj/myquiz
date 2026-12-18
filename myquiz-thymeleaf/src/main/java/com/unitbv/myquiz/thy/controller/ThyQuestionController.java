@@ -1,7 +1,7 @@
 package com.unitbv.myquiz.thy.controller;
 
 import com.unitbv.myquiz.api.dto.AuthorDto;
-import com.unitbv.myquiz.api.dto.AuthorInfo;
+import com.unitbv.myquiz.api.dto.AuthorSummaryDto;
 import com.unitbv.myquiz.api.dto.DuplicateUnlinkRequestDto;
 import com.unitbv.myquiz.api.dto.QuestionBankDto;
 import com.unitbv.myquiz.api.dto.QuestionCorrectionDto;
@@ -14,20 +14,26 @@ import com.unitbv.myquiz.api.types.QuestionType;
 import com.unitbv.myquiz.api.util.PaginationParams;
 import com.unitbv.myquiz.api.util.PaginationResult;
 import com.unitbv.myquiz.api.util.PaginationSupport;
+import com.unitbv.myquiz.error.contract.ApiErrorCode;
+import com.unitbv.myquiz.thy.service.BusinessApiClient;
 import com.unitbv.myquiz.thy.service.QuestionCorrectionService;
 import com.unitbv.myquiz.thy.service.SessionService;
+import com.unitbv.myquiz.thy.exception.ApiErrorTranslator;
 import com.unitbv.myquiz.thy.pagination.PaginationView;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -39,7 +45,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -65,18 +71,22 @@ public class ThyQuestionController {
                                              String type, Long questionBankId, String backUrl) {
     }
 
-    private final RestTemplate restTemplate;
+    private final BusinessApiClient businessApiClient;
     private final SessionService sessionService;
     private final QuestionCorrectionService correctionService;
+    private final ApiErrorTranslator errorTranslator;
 
     @Value("${MYQUIZ_API_BASE_URL}")
     private String apiBaseUrl;
 
     @Autowired
-    public ThyQuestionController(SessionService sessionService, RestTemplate restTemplate, QuestionCorrectionService correctionService) {
+    public ThyQuestionController(SessionService sessionService, BusinessApiClient businessApiClient,
+                                 QuestionCorrectionService correctionService,
+                                 ApiErrorTranslator errorTranslator) {
         this.sessionService = sessionService;
-        this.restTemplate = restTemplate;
+        this.businessApiClient = businessApiClient;
         this.correctionService = correctionService;
+        this.errorTranslator = errorTranslator;
     }
 
     private static String getQuestionView(String type) {
@@ -100,12 +110,12 @@ public class ThyQuestionController {
     public String listAllQuestions(@RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false, defaultValue = ControllerSettings.DEFAULT_PAGE) Integer page,
                                    @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) String courseIdParam,
                                    @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) String authorIdParam,
-                                   @RequestParam(value = "type", required = false) String type,
+                                   @RequestParam(value = ControllerSettings.PARAM_TYPE, required = false) String type,
                                    @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) String questionBankIdParam,
                                    @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
-                                   @RequestParam(value = "mcPage", required = false) Integer mcPage,
-                                   @RequestParam(value = "tfPage", required = false) Integer tfPage,
-                                   @RequestParam(value = "errorsPage", required = false) Integer errorsPage,
+                                   @RequestParam(value = ControllerSettings.PARAM_MC_PAGE, required = false) Integer mcPage,
+                                   @RequestParam(value = ControllerSettings.PARAM_TF_PAGE, required = false) Integer tfPage,
+                                   @RequestParam(value = ControllerSettings.PARAM_ERRORS_PAGE, required = false) Integer errorsPage,
                                    Model model) {
         log.info("Listing all questions");
         Long courseId = parseOptionalLong(courseIdParam, ControllerSettings.ATTR_COURSE_ID);
@@ -119,12 +129,12 @@ public class ThyQuestionController {
     public String filterQuestions(@RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false, defaultValue = ControllerSettings.DEFAULT_PAGE) Integer page,
                                   @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) String courseIdParam,
                                   @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) String authorIdParam,
-                                  @RequestParam(value = "type", required = false) String type,
+                                  @RequestParam(value = ControllerSettings.PARAM_TYPE, required = false) String type,
                                   @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) String questionBankIdParam,
                                   @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
-                                  @RequestParam(value = "mcPage", required = false) Integer mcPage,
-                                  @RequestParam(value = "tfPage", required = false) Integer tfPage,
-                                  @RequestParam(value = "errorsPage", required = false) Integer errorsPage,
+                                  @RequestParam(value = ControllerSettings.PARAM_MC_PAGE, required = false) Integer mcPage,
+                                  @RequestParam(value = ControllerSettings.PARAM_TF_PAGE, required = false) Integer tfPage,
+                                  @RequestParam(value = ControllerSettings.PARAM_ERRORS_PAGE, required = false) Integer errorsPage,
                                   Model model) {
         log.info("Filtering questions");
         Long courseId = parseOptionalLong(courseIdParam, ControllerSettings.ATTR_COURSE_ID);
@@ -174,7 +184,7 @@ public class ThyQuestionController {
 
             HttpEntity<QuestionFilterRequestDto> requestEntity = sessionService.createAuthorizedRequest(filterInputDto);
 
-            ResponseEntity<QuestionFilterResponseDto> response = restTemplate.exchange(filterUrl, HttpMethod.POST, requestEntity, QuestionFilterResponseDto.class);
+            ResponseEntity<QuestionFilterResponseDto> response = businessApiClient.exchange(filterUrl, HttpMethod.POST, requestEntity, QuestionFilterResponseDto.class);
             QuestionFilterResponseDto filterDto = response.getBody();
             if (filterDto == null) {
                 log.error("API returned null for QuestionFilterResponseDto");
@@ -186,12 +196,20 @@ public class ThyQuestionController {
                     questionBankId, type, mcPage, tfPage, errorsPage);
             model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, loggedInUser);
             return ControllerSettings.VIEW_QUESTION_LIST;
-        } catch (HttpClientErrorException.Forbidden ex) {
-            log.error("403 Forbidden: Token expired");
-            sessionService.invalidateCurrentSession();
-            return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
-        } catch (Exception ex) {
-            log.error("Error retrieving questions:", ex);
+        } catch (RestClientException ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, "Could not load questions. Please try again later.");
+            log.error("Question list request failed with code={} traceId={}", error.code(), error.traceId(), ex);
+            if (error.code() == ApiErrorCode.AUTHENTICATION_REQUIRED) {
+                sessionService.invalidateCurrentSession();
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
+            populateQuestionListModelFallback(model, safePage, safePageSize, courseId, type, questionBankId);
+            return ControllerSettings.VIEW_QUESTION_LIST;
+        } catch (RuntimeException ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, "Could not load questions. Please try again later.");
+            log.error("Unexpected question list failure with code={}", error.code(), ex);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
             populateQuestionListModelFallback(model, safePage, safePageSize, courseId, type, questionBankId);
             return ControllerSettings.VIEW_QUESTION_LIST;
         }
@@ -213,11 +231,11 @@ public class ThyQuestionController {
     }
 
     @GetMapping("/{id:\\d+}")
-    public String getQuestionById(@PathVariable Long id, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
+    public String getQuestionById(@PathVariable(ControllerSettings.PATH_ID) Long id, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
                                    @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
                                    @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) String courseIdParam,
                                    @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) String authorIdParam,
-                                   @RequestParam(value = "type", required = false) String type,
+                                   @RequestParam(value = ControllerSettings.PARAM_TYPE, required = false) String type,
                                    @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) String questionBankIdParam,
                                    @RequestParam(value = ControllerSettings.ATTR_BACK_URL, required = false) String backUrl, Model model) {
         String redirect = sessionService.validateSessionOrRedirect();
@@ -229,7 +247,7 @@ public class ThyQuestionController {
         Long questionBankId = parseOptionalLong(questionBankIdParam, ControllerSettings.ATTR_QUESTION_BANK_ID);
 
         try {
-            QuestionDto question = restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id, HttpMethod.GET, entity, QuestionDto.class).getBody();
+            QuestionDto question = businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id, HttpMethod.GET, entity, QuestionDto.class).getBody();
 
             if (question == null || question.getType() == null) {
                 log.error(ControllerSettings.LOG_QUESTION_NOT_FOUND, id);
@@ -256,23 +274,52 @@ public class ThyQuestionController {
             model.addAttribute(ControllerSettings.ATTR_PAGE_SIZE, navigationContext.pageSize());
             return ControllerSettings.VIEW_QUESTION_VIEW;
 
-        } catch (HttpClientErrorException.NotFound ex) {
-            log.error(ControllerSettings.LOG_QUESTION_NOT_FOUND, id);
-            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, ControllerSettings.MSG_QUESTION_NOT_FOUND);
+        } catch (RestClientException ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_ERROR_LOADING_QUESTION);
+            log.error("Question {} request failed with code={} traceId={}", id, error.code(), error.traceId(), ex);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
             return ControllerSettings.VIEW_QUESTION_LIST;
-        } catch (Exception ex) {
-            log.error(ControllerSettings.MSG_ERROR_LOADING_QUESTION + " {}", id, ex);
-            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, ControllerSettings.MSG_ERROR_LOADING_QUESTION);
+        } catch (RuntimeException ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_ERROR_LOADING_QUESTION);
+            log.error("Unexpected question {} failure with code={}", id, error.code(), ex);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
             return ControllerSettings.VIEW_QUESTION_LIST;
         }
     }
 
     @PostMapping({"", "/"})
-    public String createQuestion(@ModelAttribute QuestionDto questionDto, @RequestParam("questionType") String questionType, RedirectAttributes redirectAttributes) {
+    public String createQuestion(@Valid @ModelAttribute("question") QuestionDto questionDto, BindingResult bindingResult,
+                                 @RequestParam(ControllerSettings.PARAM_QUESTION_TYPE) String questionType,
+                                 @RequestParam(required = false) Integer page,
+                                 @RequestParam(required = false) Integer pageSize,
+                                 @RequestParam(required = false) Long contextCourseId,
+                                 @RequestParam(required = false) Long contextAuthorId,
+                                 @RequestParam(required = false) Long contextQuestionBankId,
+                                 @RequestParam(required = false) String contextType,
+                                 @RequestParam(required = false) String backUrl,
+                                 Model model, RedirectAttributes redirectAttributes) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
         boolean isUpdate = questionDto.getId() != null;
+        QuestionNavigationContext context = buildNavigationContext(page, pageSize, contextCourseId, contextAuthorId,
+                contextType, contextQuestionBankId, backUrl);
+        QuestionType requestedType = getQuestionTypeFromString(questionType);
+        if (requestedType == null) {
+            bindingResult.reject("question.type", "Choose a supported question type.");
+            requestedType = QuestionType.MULTICHOICE;
+        }
+        questionDto.setType(requestedType);
+        if (requestedType == QuestionType.TRUEFALSE && !isTrueFalseAnswer(questionDto.getResponse1())) {
+            bindingResult.rejectValue("response1", "question.response1", "Choose True or False as the correct answer.");
+        }
+        if (bindingResult.hasErrors()) {
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, "Please correct the highlighted fields. Your changes have been kept.");
+            return renderQuestionEditor(questionDto, context, model);
+        }
+        deriveTrueFalseWeights(questionDto);
+        QuestionDto submitted = new QuestionDto();
+        BeanUtils.copyProperties(questionDto, submitted);
 
         try {
             prepareQuestionForSave(questionDto, questionType, isUpdate);
@@ -286,13 +333,58 @@ public class ThyQuestionController {
             redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_SUCCESS_MESSAGE,
                     isUpdate ? ControllerSettings.MSG_QUESTION_UPDATED_SUCCESS : ControllerSettings.MSG_QUESTION_CREATED_SUCCESS);
 
-            return ControllerSettings.REDIRECT_QUESTIONS_PREFIX + savedQuestion.getId();
+            return "redirect:" + buildQuestionViewUrl(savedQuestion.getId(), context);
 
-        } catch (HttpClientErrorException.Forbidden ex) {
-            return handleForbiddenError(redirectAttributes);
-        } catch (Exception ex) {
-            return handleSaveError(ex, redirectAttributes, questionDto.getId());
+        } catch (RuntimeException ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, "Could not save the question. Your changes have been kept.");
+            log.error("Question save failed with code={} traceId={}", error.code(), error.traceId(), ex);
+            if (error.code() == ApiErrorCode.AUTHENTICATION_REQUIRED) {
+                sessionService.invalidateCurrentSession();
+                redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN);
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            BeanUtils.copyProperties(submitted, questionDto);
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
+            return renderQuestionEditor(questionDto, context, model);
         }
+    }
+
+    private String renderQuestionEditor(QuestionDto question, QuestionNavigationContext context, Model model) {
+        prepareEditorWeights(question, model);
+        normalizeTrueFalseAnswerForEditor(question);
+        model.addAttribute(ControllerSettings.ATTR_QUESTION, question);
+        model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, sessionService.getLoggedInUser());
+        model.addAttribute(ControllerSettings.ATTR_SELECTED_COURSE_ID, context.courseId());
+        model.addAttribute(ControllerSettings.ATTR_SELECTED_AUTHOR_ID, context.authorId());
+        model.addAttribute(ControllerSettings.ATTR_SELECTED_QUESTION_BANK_ID, context.questionBankId());
+        model.addAttribute(ControllerSettings.ATTR_SELECTED_TYPE, context.type());
+        model.addAttribute(ControllerSettings.ATTR_CURRENT_PAGE, context.page());
+        model.addAttribute(ControllerSettings.ATTR_PAGE_SIZE, context.pageSize());
+        model.addAttribute(ControllerSettings.ATTR_BACK_TO_QUESTIONS_URL, resolveBackToQuestionsUrl(context));
+        try {
+            model.addAttribute(ControllerSettings.ATTR_QUESTION_BANKS, fetchAllQuestionBanks(sessionService.getAuthorizationHeader()));
+        } catch (RuntimeException ex) {
+            model.addAttribute(ControllerSettings.ATTR_QUESTION_BANKS, new QuestionBankDto[0]);
+            model.addAttribute(ControllerSettings.ATTR_QUESTION_BANKS_ERROR, "Could not load question banks. The existing association and your entered values have been kept.");
+        }
+        return getQuestionView(question.getType() != null ? question.getType().name() : QuestionType.MULTICHOICE.name());
+    }
+
+    /** Unsupported stored weights must never silently select the first allowed value. */
+    private void prepareEditorWeights(QuestionDto question, Model model) {
+        if (question == null || question.getType() != QuestionType.MULTICHOICE) return;
+        var allowed = java.util.Set.of(-100.0, -50.0, 0.0, 25.0, 33.33333, 50.0, 100.0);
+        Map<String, Double> unsupported = new LinkedHashMap<>();
+        var properties = new BeanWrapperImpl(question);
+        for (int i = 1; i <= 4; i++) {
+            String field = "weightResponse" + i;
+            Double value = (Double) properties.getPropertyValue(field);
+            if (value != null && !allowed.contains(value)) {
+                unsupported.put(field, value);
+                properties.setPropertyValue(field, null);
+            }
+        }
+        model.addAttribute(ControllerSettings.ATTR_STORED_WEIGHT_ERRORS, unsupported);
     }
 
     /**
@@ -332,12 +424,42 @@ public class ThyQuestionController {
         questionDto.setWeightResponse4(null);
     }
 
+    private static void deriveTrueFalseWeights(QuestionDto questionDto) {
+        if (questionDto.getType() != QuestionType.TRUEFALSE || questionDto.getResponse1() == null) {
+            return;
+        }
+
+        String answer = questionDto.getResponse1().trim();
+        if ("true".equalsIgnoreCase(answer)) {
+            questionDto.setResponse1("True");
+            questionDto.setWeightTrue(100.0);
+            questionDto.setWeightFalse(0.0);
+        } else if ("false".equalsIgnoreCase(answer)) {
+            questionDto.setResponse1("False");
+            questionDto.setWeightTrue(0.0);
+            questionDto.setWeightFalse(100.0);
+        }
+    }
+
+    private static boolean isTrueFalseAnswer(String value) {
+        return value != null && ("true".equalsIgnoreCase(value.trim()) || "false".equalsIgnoreCase(value.trim()));
+    }
+
+    private static void normalizeTrueFalseAnswerForEditor(QuestionDto questionDto) {
+        if (questionDto == null || questionDto.getType() != QuestionType.TRUEFALSE || questionDto.getResponse1() == null) {
+            return;
+        }
+        String answer = questionDto.getResponse1().trim();
+        if ("true".equalsIgnoreCase(answer)) questionDto.setResponse1("True");
+        else if ("false".equalsIgnoreCase(answer)) questionDto.setResponse1("False");
+    }
+
     /**
      * Sets default values for author, course, and question_bank if not provided.
      */
     private void setDefaultValues(QuestionDto questionDto) {
         if (questionDto.getAuthor() == null || questionDto.getAuthor().getName() == null || questionDto.getAuthor().getName().isBlank()) {
-            questionDto.setAuthor(AuthorInfo.builder()
+            questionDto.setAuthor(AuthorSummaryDto.builder()
                     .name(ControllerSettings.DEFAULT_AUTHOR)
                     .initials(ControllerSettings.DEFAULT_AUTHOR)
                     .build());
@@ -362,12 +484,14 @@ public class ThyQuestionController {
                     .build()
                     .encode()
                     .toUriString();
-            restTemplate.exchange(authorLookupUrl, HttpMethod.GET, entity, AuthorDto.class);
+            businessApiClient.exchange(authorLookupUrl, HttpMethod.GET, entity, AuthorDto.class);
         } catch (HttpClientErrorException.NotFound ex) {
             log.info("Author {} not found, creating default author", authorName);
             createDefaultAuthor();
-        } catch (Exception ex) {
-            log.warn("Error checking author existence, continuing with save: {}", ex.getMessage());
+        } catch (RestClientException ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, "Unable to verify the author. Please try again later.");
+            log.warn("Author lookup failed with code={} traceId={}; aborting save", error.code(), error.traceId(), ex);
+            throw new IllegalStateException(error.message(), ex);
         }
     }
 
@@ -380,7 +504,7 @@ public class ThyQuestionController {
         newAuthor.setInitials("MM");
 
         HttpEntity<AuthorDto> entity = sessionService.createAuthorizedRequest(newAuthor);
-        restTemplate.exchange(apiBaseUrl + ControllerSettings.API_AUTHORS, HttpMethod.POST, entity, AuthorDto.class);
+        businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_AUTHORS, HttpMethod.POST, entity, AuthorDto.class);
         log.info("Created default author: {}", ControllerSettings.DEFAULT_AUTHOR);
     }
 
@@ -390,7 +514,7 @@ public class ThyQuestionController {
     private QuestionDto updateExistingQuestion(QuestionDto questionDto) {
         log.info("Updating question ID: {}", questionDto.getId());
         HttpEntity<QuestionDto> entity = sessionService.createAuthorizedRequest(questionDto);
-        ResponseEntity<QuestionDto> response = restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + questionDto.getId(), HttpMethod.PUT, entity, QuestionDto.class);
+        ResponseEntity<QuestionDto> response = businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + questionDto.getId(), HttpMethod.PUT, entity, QuestionDto.class);
         return response.getBody();
     }
 
@@ -400,60 +524,54 @@ public class ThyQuestionController {
     private QuestionDto createNewQuestion(QuestionDto questionDto) {
         log.info("Creating new question");
         HttpEntity<QuestionDto> entity = sessionService.createAuthorizedRequest(questionDto);
-        ResponseEntity<QuestionDto> response = restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS, HttpMethod.POST, entity, QuestionDto.class);
+        ResponseEntity<QuestionDto> response = businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS, HttpMethod.POST, entity, QuestionDto.class);
         return response.getBody();
     }
 
-    /**
-     * Handles 403 Forbidden errors by invalidating session and redirecting to login.
-     */
-    private String handleForbiddenError(RedirectAttributes redirectAttributes) {
-        log.error("Session expired while saving question");
-        sessionService.invalidateCurrentSession();
-        redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, ControllerSettings.MSG_SESSION_EXPIRED_LOGIN_AGAIN);
-        return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
-    }
-
-    /**
-     * Handles save errors by logging and setting error message.
-     */
-    private String handleSaveError(Exception ex, RedirectAttributes redirectAttributes, Long questionId) {
-        log.error("Error saving question: {}", ex.getMessage(), ex);
-        redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, ControllerSettings.MSG_SAVE_QUESTION_FAILED_PREFIX + ex.getMessage());
-        return questionId != null ? ControllerSettings.REDIRECT_QUESTIONS_PREFIX + questionId : ControllerSettings.VIEW_REDIRECT_QUESTIONS;
-    }
-
     @DeleteMapping("/{id}")
-    public String deleteQuestion(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+    public String deleteQuestion(@PathVariable(ControllerSettings.PATH_ID) Long id, @RequestParam(required = false) Integer page,
+                                 @RequestParam(required = false) Integer pageSize,
+                                 @RequestParam(required = false) Long contextCourseId,
+                                 @RequestParam(required = false) Long contextAuthorId,
+                                 @RequestParam(required = false) Long contextQuestionBankId,
+                                 @RequestParam(required = false) String contextType,
+                                 @RequestParam(required = false) String backUrl,
+                                 RedirectAttributes redirectAttributes) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
         HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
-        restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id, HttpMethod.DELETE, entity, Void.class);
+        businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id, HttpMethod.DELETE, entity, Void.class);
         redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_SUCCESS_MESSAGE, ControllerSettings.MSG_QUESTION_DELETED_SUCCESS);
-        return ControllerSettings.VIEW_REDIRECT_QUESTIONS;
+        return "redirect:" + resolveBackToQuestionsUrl(buildNavigationContext(page, pageSize, contextCourseId,
+                contextAuthorId, contextType, contextQuestionBankId, backUrl));
     }
 
     @GetMapping("/add")
-    public String addQuestionForm(@RequestParam("type") String type, Model model) {
+    public String addQuestionForm(@RequestParam(ControllerSettings.PARAM_TYPE) String type,
+                                  @RequestParam(required = false) Integer page,
+                                  @RequestParam(required = false) Integer pageSize,
+                                  @RequestParam(required = false) Long courseId,
+                                  @RequestParam(required = false) Long authorId,
+                                  @RequestParam(required = false) Long questionBankId,
+                                  @RequestParam(required = false) String backUrl, Model model) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) return redirect;
 
         QuestionDto question = new QuestionDto();
+        question.setAuthor(new AuthorSummaryDto());
+        question.setQuestionBankId(questionBankId);
         if (type.equalsIgnoreCase(QuestionType.MULTICHOICE.name())) {
             question.setType(QuestionType.MULTICHOICE);
         } else if (type.equalsIgnoreCase(QuestionType.TRUEFALSE.name())) {
             question.setType(QuestionType.TRUEFALSE);
         }
-        model.addAttribute(ControllerSettings.ATTR_QUESTION, question);
-        QuestionBankDto[] questionBankDtos = fetchAllQuestionBanks(sessionService.getAuthorizationHeader());
-        model.addAttribute(ControllerSettings.ATTR_QUESTION_BANKS, questionBankDtos);
-        model.addAttribute(ControllerSettings.ATTR_LOGGED_IN_USER, sessionService.getLoggedInUser());
-        return getQuestionView(type);
+        return renderQuestionEditor(question, buildNavigationContext(page, pageSize, courseId, authorId,
+                type, questionBankId, backUrl), model);
     }
 
     @GetMapping({ControllerSettings.API_QUESTION_BANKS_GET_BY_ID_AND_AUTHOR_ID})
-    public String getQuestionsByAuthorAndQuestionBank(@PathVariable Long authorId, @PathVariable Long questionBankId,
+    public String getQuestionsByAuthorAndQuestionBank(@PathVariable(ControllerSettings.PATH_AUTHOR_ID) Long authorId, @PathVariable(ControllerSettings.PATH_QUESTION_BANK_ID) Long questionBankId,
                                                       @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false, defaultValue = ControllerSettings.DEFAULT_PAGE) Integer page,
                                                       @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize, Model model) {
         log.info("Listing questions by author ID: {} and questionBank ID: {}", authorId, questionBankId);
@@ -463,7 +581,7 @@ public class ThyQuestionController {
 
     @GetMapping("/sample")
     @ResponseBody
-    public ResponseEntity<QuestionDto> getSampleQuestion(@RequestParam(value = "type", defaultValue = "MULTICHOICE") String type) {
+    public ResponseEntity<QuestionDto> getSampleQuestion(@RequestParam(value = ControllerSettings.PARAM_TYPE, defaultValue = "MULTICHOICE") String type) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) {
             return ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED).build();
@@ -476,7 +594,7 @@ public class ThyQuestionController {
                     .queryParam("type", type)
                     .toUriString();
 
-            ResponseEntity<QuestionDto> response = restTemplate.exchange(sampleUrl, HttpMethod.GET, entity, QuestionDto.class);
+            ResponseEntity<QuestionDto> response = businessApiClient.exchange(sampleUrl, HttpMethod.GET, entity, QuestionDto.class);
             return ResponseEntity.status(response.getStatusCode()).body(response.getBody());
         } catch (HttpClientErrorException ex) {
             log.warn("Failed to load sample question for type {}: {}", type, ex.getStatusCode());
@@ -488,11 +606,11 @@ public class ThyQuestionController {
     }
 
     @GetMapping("/{id}/edit")
-    public String editQuestion(@PathVariable Long id, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
+    public String editQuestion(@PathVariable(ControllerSettings.PATH_ID) Long id, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
                                @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
                                @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) String courseIdParam,
                                @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) String authorIdParam,
-                               @RequestParam(value = "type", required = false) String type,
+                               @RequestParam(value = ControllerSettings.PARAM_TYPE, required = false) String type,
                                @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) String questionBankIdParam,
                                 @RequestParam(value = ControllerSettings.ATTR_BACK_URL, required = false) String backUrl, Model model) {
         String redirect = sessionService.validateSessionOrRedirect();
@@ -505,9 +623,10 @@ public class ThyQuestionController {
         Long questionBankId = parseOptionalLong(questionBankIdParam, ControllerSettings.ATTR_QUESTION_BANK_ID);
 
         try {
-            QuestionDto question = restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id, HttpMethod.GET, entity, QuestionDto.class).getBody();
-            AuthorDto[] authors = restTemplate.exchange(apiBaseUrl + ControllerSettings.API_AUTHORS, HttpMethod.GET, entity, AuthorDto[].class).getBody();
-            QuestionBankDto[] questionBankDtos = restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS, HttpMethod.GET, entity, QuestionBankDto[].class).getBody();
+            QuestionDto question = businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id, HttpMethod.GET, entity, QuestionDto.class).getBody();
+            AuthorDto[] authors = businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_AUTHORS, HttpMethod.GET, entity, AuthorDto[].class).getBody();
+            QuestionBankDto[] questionBankDtos = businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS, HttpMethod.GET, entity, QuestionBankDto[].class).getBody();
+            prepareEditorWeights(question, model);
             model.addAttribute(ControllerSettings.ATTR_QUESTION, question);
             model.addAttribute(ControllerSettings.ATTR_AUTHORS, authors);
             model.addAttribute(ControllerSettings.ATTR_QUESTION_BANKS, questionBankDtos);
@@ -537,11 +656,11 @@ public class ThyQuestionController {
     }
 
     @GetMapping("/{id:\\d+}" + ControllerSettings.API_QUESTION_DUPLICATES)
-    public String showQuestionDuplicates(@PathVariable Long id, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
+    public String showQuestionDuplicates(@PathVariable(ControllerSettings.PATH_ID) Long id, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
                                          @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
                                          @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) String courseIdParam,
                                          @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) String authorIdParam,
-                                         @RequestParam(value = "type", required = false) String type,
+                                         @RequestParam(value = ControllerSettings.PARAM_TYPE, required = false) String type,
                                          @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) String questionBankIdParam,
                                          @RequestParam(value = ControllerSettings.ATTR_BACK_URL, required = false) String backUrl, Model model) {
         log.info("Loading duplicates for question id {}", id);
@@ -553,7 +672,7 @@ public class ThyQuestionController {
             Long authorId = parseOptionalLong(authorIdParam, ControllerSettings.ATTR_AUTHOR_ID);
             Long questionBankId = parseOptionalLong(questionBankIdParam, ControllerSettings.ATTR_QUESTION_BANK_ID);
             HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
-            QuestionDto question = restTemplate.exchange(
+            QuestionDto question = businessApiClient.exchange(
                     apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id + "/duplicates", HttpMethod.GET, entity,
                     QuestionDto.class
             ).getBody();
@@ -602,10 +721,17 @@ public class ThyQuestionController {
             log.debug("Duplicates pagination for question {}: requestedPage={}, normalizedPage={}, pageSize={}, totalElements={}, totalPages={}",
                     id, page, currentPage, pageSizeValue, totalElements, totalPages);
             return ControllerSettings.VIEW_QUESTION_DUPLICATES;
-        } catch (HttpClientErrorException.Forbidden ex) {
-            log.error("403 Forbidden: Token expired while loading duplicates for question {}", id);
+        } catch (HttpClientErrorException.Unauthorized ex) {
             sessionService.invalidateCurrentSession();
             return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+        } catch (HttpClientErrorException.Forbidden ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_UNABLE_LOAD_DUPLICATES);
+            if (error.code() == ApiErrorCode.AUTHENTICATION_REQUIRED) {
+                sessionService.invalidateCurrentSession();
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
+            return ControllerSettings.VIEW_QUESTION_LIST;
         } catch (HttpClientErrorException.NotFound ex) {
             model.addAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, ControllerSettings.MSG_QUESTION_NOT_FOUND);
             return ControllerSettings.VIEW_QUESTION_LIST;
@@ -617,13 +743,13 @@ public class ThyQuestionController {
     }
 
     @PostMapping(ControllerSettings.API_QUESTION_BANKS_DUPLICATES_REMOVE_BY_ID)
-    public String removeSelectedDuplicates(@PathVariable Long id,
+    public String removeSelectedDuplicates(@PathVariable(ControllerSettings.PATH_ID) Long id,
                                            @RequestParam(value = ControllerSettings.ATTR_DUPLICATE_QUESTION_IDS, required = false) List<Long> duplicateQuestionIds,
                                            @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
                                            @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
                                            @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) String courseIdParam,
                                            @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) String authorIdParam,
-                                           @RequestParam(value = "type", required = false) String type,
+                                           @RequestParam(value = ControllerSettings.PARAM_TYPE, required = false) String type,
                                            @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) String questionBankIdParam,
                                            @RequestParam(value = ControllerSettings.ATTR_BACK_URL, required = false) String backUrl,
                                            RedirectAttributes redirectAttributes) {
@@ -645,12 +771,21 @@ public class ThyQuestionController {
             DuplicateUnlinkRequestDto selectionDto = new DuplicateUnlinkRequestDto();
             selectionDto.setDuplicateQuestionIds(duplicateQuestionIds);
             HttpEntity<DuplicateUnlinkRequestDto> entity = sessionService.createAuthorizedRequest(selectionDto);
-            restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id + ControllerSettings.API_QUESTION_DUPLICATES_REMOVE, HttpMethod.POST, entity, Void.class);
+            businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id + ControllerSettings.API_QUESTION_DUPLICATES_REMOVE, HttpMethod.POST, entity, Void.class);
             redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_SUCCESS_MESSAGE, ControllerSettings.MSG_DUPLICATES_REMOVED_SUCCESS);
-        } catch (HttpClientErrorException.Forbidden ex) {
-            log.error("403 Forbidden: Token expired while removing duplicates for question {}", id);
+        } catch (HttpClientErrorException.Unauthorized ex) {
             sessionService.invalidateCurrentSession();
             return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+        } catch (HttpClientErrorException.Forbidden ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_DUPLICATES_REMOVED_FAILED);
+            if (error.code() == ApiErrorCode.AUTHENTICATION_REQUIRED) {
+                sessionService.invalidateCurrentSession();
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
+        } catch (HttpClientErrorException.NotFound ex) {
+            log.warn("Question not found while removing selected duplicates: {}", id);
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, ControllerSettings.MSG_QUESTION_NOT_FOUND);
         } catch (Exception ex) {
             log.error("Error removing duplicates for question {}", id, ex);
             redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, ControllerSettings.MSG_DUPLICATES_REMOVED_FAILED);
@@ -661,12 +796,12 @@ public class ThyQuestionController {
     }
 
     @PostMapping(ControllerSettings.API_QUESTION_BANKS_DUPLICATES_REMOVE_ALL_BY_ID)
-    public String removeAllDuplicates(@PathVariable Long id,
+    public String removeAllDuplicates(@PathVariable(ControllerSettings.PATH_ID) Long id,
                                       @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
                                       @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize,
                                       @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) String courseIdParam,
                                       @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) String authorIdParam,
-                                      @RequestParam(value = "type", required = false) String type,
+                                      @RequestParam(value = ControllerSettings.PARAM_TYPE, required = false) String type,
                                       @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) String questionBankIdParam,
                                       @RequestParam(value = ControllerSettings.ATTR_BACK_URL, required = false) String backUrl,
                                       RedirectAttributes redirectAttributes) {
@@ -680,13 +815,19 @@ public class ThyQuestionController {
         log.info("Removing all duplicates for question {}", id);
         try {
             HttpEntity<Void> entity = sessionService.createAuthorizedRequest();
-            restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id + ControllerSettings.API_QUESTION_DUPLICATES_REMOVE_ALL, HttpMethod.POST, entity, Void.class);
+            businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id + ControllerSettings.API_QUESTION_DUPLICATES_REMOVE_ALL, HttpMethod.POST, entity, Void.class);
             redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_SUCCESS_MESSAGE, ControllerSettings.MSG_ALL_DUPLICATES_REMOVED_SUCCESS);
             log.info("Successfully removed all duplicates for question {}", id);
-        } catch (HttpClientErrorException.Forbidden ex) {
-            log.error("403 Forbidden: Token expired while removing all duplicates for question {}", id);
+        } catch (HttpClientErrorException.Unauthorized ex) {
             sessionService.invalidateCurrentSession();
             return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+        } catch (HttpClientErrorException.Forbidden ex) {
+            ApiErrorTranslator.UiError error = errorTranslator.translate(ex, ControllerSettings.MSG_ALL_DUPLICATES_REMOVED_FAILED);
+            if (error.code() == com.unitbv.myquiz.error.contract.ApiErrorCode.AUTHENTICATION_REQUIRED) {
+                sessionService.invalidateCurrentSession();
+                return ControllerSettings.VIEW_REDIRECT_AUTH_LOGIN;
+            }
+            redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, error.message());
         } catch (HttpClientErrorException.NotFound ex) {
             log.warn("Question not found while removing all duplicates: {}", id);
             redirectAttributes.addFlashAttribute(ControllerSettings.ATTR_ERROR_MESSAGE, ControllerSettings.MSG_QUESTION_NOT_FOUND);
@@ -701,10 +842,10 @@ public class ThyQuestionController {
 
 
     @GetMapping("/{id:\\d+}" + ControllerSettings.API_QUESTION_CORRECTION)
-    public String showQuestionCorrection(@PathVariable("id") Long questionId, @RequestParam(value = "page", required = false) Integer page,
-                                         @RequestParam(value = "pageSize", required = false) Integer pageSize, @RequestParam(value = "courseId", required = false) String courseIdParam,
-                                         @RequestParam(value = "authorId", required = false) String authorIdParam, @RequestParam(value = "type", required = false) String type,
-                                          @RequestParam(value = "questionBankId", required = false) String questionBankIdParam,
+    public String showQuestionCorrection(@PathVariable(ControllerSettings.PATH_ID) Long questionId, @RequestParam(value = ControllerSettings.ATTR_PAGE_NUMBER, required = false) Integer page,
+                                         @RequestParam(value = ControllerSettings.ATTR_PAGE_SIZE, required = false) Integer pageSize, @RequestParam(value = ControllerSettings.ATTR_COURSE_ID, required = false) String courseIdParam,
+                                         @RequestParam(value = ControllerSettings.ATTR_AUTHOR_ID, required = false) String authorIdParam, @RequestParam(value = ControllerSettings.PARAM_TYPE, required = false) String type,
+                                          @RequestParam(value = ControllerSettings.ATTR_QUESTION_BANK_ID, required = false) String questionBankIdParam,
                                           @RequestParam(value = ControllerSettings.ATTR_BACK_URL, required = false) String backUrl, Model model) {
         log.info("Showing question correction page, questionId: {}", questionId);
         String redirect = sessionService.validateSessionOrRedirect();
@@ -716,7 +857,7 @@ public class ThyQuestionController {
             Long questionBankId = parseOptionalLong(questionBankIdParam, ControllerSettings.ATTR_QUESTION_BANK_ID);
             HttpEntity<Void> entity = sessionService.getAuthorizationHeader();
 
-            QuestionDto question = restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + questionId, HttpMethod.GET, entity, QuestionDto.class).getBody();
+            QuestionDto question = businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + questionId, HttpMethod.GET, entity, QuestionDto.class).getBody();
 
             if (question == null) {
                 log.error(ControllerSettings.LOG_QUESTION_NOT_FOUND, questionId);
@@ -754,7 +895,7 @@ public class ThyQuestionController {
 
     @PostMapping("/{id:\\d+}" + ControllerSettings.API_QUESTION_CORRECTION_GRAMMAR)
     @ResponseBody
-    public ResponseEntity<QuestionCorrectionDto> correctGrammar(@PathVariable("id") Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
+    public ResponseEntity<QuestionCorrectionDto> correctGrammar(@PathVariable(ControllerSettings.PATH_ID) Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) {
             log.warn("Invalid session during grammar correction for question {}", id);
@@ -776,7 +917,7 @@ public class ThyQuestionController {
 
     @PostMapping("/{id:\\d+}" + ControllerSettings.API_QUESTION_CORRECTION_IMPROVE)
     @ResponseBody
-    public ResponseEntity<QuestionCorrectionDto> improveQuestion(@PathVariable("id") Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
+    public ResponseEntity<QuestionCorrectionDto> improveQuestion(@PathVariable(ControllerSettings.PATH_ID) Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) {
             log.warn("Invalid session during question improvement for question {}", id);
@@ -798,7 +939,7 @@ public class ThyQuestionController {
 
     @PostMapping("/{id:\\d+}" + ControllerSettings.API_QUESTION_CORRECTION_ALTERNATIVES)
     @ResponseBody
-    public ResponseEntity<java.util.Map<String, String>> generateAlternatives(@PathVariable("id") Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
+    public ResponseEntity<java.util.Map<String, String>> generateAlternatives(@PathVariable(ControllerSettings.PATH_ID) Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) {
             log.warn("Invalid session during generate alternatives for question {}", id);
@@ -823,7 +964,7 @@ public class ThyQuestionController {
 
     @PostMapping("/{id:\\d+}" + ControllerSettings.API_QUESTION_CORRECTION_EXPLANATION)
     @ResponseBody
-    public ResponseEntity<java.util.Map<String, String>> explainAnswer(@PathVariable("id") Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
+    public ResponseEntity<java.util.Map<String, String>> explainAnswer(@PathVariable(ControllerSettings.PATH_ID) Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) {
             log.warn("Invalid session during explain answer for question {}", id);
@@ -848,7 +989,7 @@ public class ThyQuestionController {
 
     @PostMapping("/{id:\\d+}" + ControllerSettings.API_QUESTION_CORRECTION_SAVE)
     @ResponseBody
-    public ResponseEntity<QuestionDto> saveImprovedQuestion(@PathVariable("id") Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
+    public ResponseEntity<QuestionDto> saveImprovedQuestion(@PathVariable(ControllerSettings.PATH_ID) Long id, @Valid @RequestBody QuestionCorrectionDto correctionDto) {
         String redirect = sessionService.validateSessionOrRedirect();
         if (redirect != null) {
             log.warn("Invalid session during save improved question for question {}", id);
@@ -871,7 +1012,7 @@ public class ThyQuestionController {
 
             // Call API to update the question
             HttpEntity<QuestionDto> entity = sessionService.createAuthorizedRequest(modifiedQuestion);
-            ResponseEntity<QuestionDto> response = restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id, HttpMethod.PUT, entity, QuestionDto.class);
+            ResponseEntity<QuestionDto> response = businessApiClient.exchange(apiBaseUrl + ControllerSettings.API_QUESTIONS + "/" + id, HttpMethod.PUT, entity, QuestionDto.class);
 
             log.info("Question {} successfully updated with improved data", id);
             return response;
@@ -896,13 +1037,15 @@ public class ThyQuestionController {
     }
 
     private QuestionBankDto[] fetchAllQuestionBanks(HttpEntity<Void> entity) {
-        try {
-            QuestionBankDto[] questionBankDtos = restTemplate.exchange(apiBaseUrl + ControllerSettings.API_QUESTION_BANKS, HttpMethod.GET, entity, QuestionBankDto[].class).getBody();
-            return questionBankDtos != null ? questionBankDtos : new QuestionBankDto[0];
-        } catch (Exception e) {
-            log.warn("Unable to fetch questionBanks for question editor", e);
-            return new QuestionBankDto[0];
+        QuestionBankDto[] questionBankDtos = businessApiClient.exchange(
+                apiBaseUrl + ControllerSettings.API_QUESTION_BANKS,
+                HttpMethod.GET,
+                entity,
+                QuestionBankDto[].class).getBody();
+        if (questionBankDtos == null) {
+            throw new IllegalStateException("Question bank API returned an empty response body");
         }
+        return questionBankDtos;
     }
 
     /**
@@ -964,9 +1107,9 @@ public class ThyQuestionController {
         PaginationResult<QuestionDto> tfResult = PaginationSupport.paginate(trueFalseQuestions, tfPage, parentPageSize);
         PaginationResult<QuestionErrorDto> errorsResult = PaginationSupport.paginate(authorErrors, errorsPage, parentPageSize);
 
-        model.addAttribute("questionBankQuestionsMC", mcResult.items());
-        model.addAttribute("questionBankQuestionsTF", tfResult.items());
-        model.addAttribute("questionBankAuthorErrors", errorsResult.items());
+        model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK_QUESTIONS_MC, mcResult.items());
+        model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK_QUESTIONS_TF, tfResult.items());
+        model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK_AUTHOR_ERRORS, errorsResult.items());
 
         Map<String, Object> filters = new LinkedHashMap<>();
         filters.put(ControllerSettings.ATTR_PAGE_NUMBER, parentPage);
@@ -978,11 +1121,11 @@ public class ThyQuestionController {
         filters.put("tfPage", tfPage);
         filters.put("errorsPage", errorsPage);
 
-        model.addAttribute("questionBankMcPagination", toPaginationView(
+        model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK_MC_PAGINATION, toPaginationView(
                 "/questions", "mcPage", parentPageSize, mcResult, filters));
-        model.addAttribute("questionBankTfPagination", toPaginationView(
+        model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK_TF_PAGINATION, toPaginationView(
                 "/questions", "tfPage", parentPageSize, tfResult, filters));
-        model.addAttribute("questionBankErrorsPagination", toPaginationView(
+        model.addAttribute(ControllerSettings.ATTR_QUESTION_BANK_ERRORS_PAGINATION, toPaginationView(
                 "/questions", "errorsPage", parentPageSize, errorsResult, filters));
     }
 

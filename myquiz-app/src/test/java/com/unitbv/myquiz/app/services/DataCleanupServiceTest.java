@@ -1,5 +1,8 @@
 package com.unitbv.myquiz.app.services;
 
+import com.unitbv.myquiz.app.services.admin.DataCleanupService;
+
+import com.unitbv.myquiz.app.exception.ApiException;
 import com.unitbv.myquiz.app.repositories.ArchiveImportRepository;
 import com.unitbv.myquiz.app.repositories.AuthorRepository;
 import com.unitbv.myquiz.app.repositories.DuplicateRecomputeHistoryRepository;
@@ -24,10 +27,13 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class DataCleanupServiceTest {
@@ -118,12 +124,41 @@ class DataCleanupServiceTest {
                 "UPDATE users SET username='changed';".getBytes(StandardCharsets.UTF_8)
         );
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        ApiException exception = assertThrows(
+                ApiException.class,
                 () -> service.importNonAuthDataFromSql(file)
         );
-
         assertTrue(exception.getMessage().contains("must not modify auth tables"));
+    }
+
+    @Test
+    void importNonAuthDataFromSql_rejectsEmptyFileAsInvalidArgument() {
+        MockMultipartFile file = new MockMultipartFile("file", "backup.sql", "application/sql", new byte[0]);
+
+        ApiException exception = assertThrows(ApiException.class,
+                () -> service.importNonAuthDataFromSql(file));
+
+        assertEquals(com.unitbv.myquiz.error.contract.ApiErrorCode.INVALID_ARGUMENT, exception.getErrorCode());
+    }
+
+    @Test
+    void deleteAllDataAlsoRemovesPersistentDuplicateDeletionJobs() {
+        service.deleteAllDataExceptUsersRolesPermissions();
+
+        verify(jdbcTemplate).update("DELETE FROM duplicate_deletion_job");
+    }
+
+    @Test
+    void deleteAllDataRejectsWhileDuplicateDeletionJobsAreActive() {
+        when(jdbcTemplate.queryForObject(anyString(), org.mockito.ArgumentMatchers.eq(Long.class))).thenReturn(1L);
+
+        ApiException exception = assertThrows(ApiException.class, service::deleteAllDataExceptUsersRolesPermissions);
+
+        assertEquals(com.unitbv.myquiz.error.contract.ApiErrorCode.CONFLICT, exception.getErrorCode());
+        verify(jdbcTemplate).execute("LOCK TABLE public.duplicate_deletion_job IN SHARE ROW EXCLUSIVE MODE");
+        verifyNoInteractions(questionErrorRepository, questionRepository, questionBankAuthorRepository,
+                questionBankRepository, authorRepository, courseRepository, questionDuplicateRepository,
+                archiveImportRepository, duplicateRecomputeHistoryRepository);
     }
 }
 
